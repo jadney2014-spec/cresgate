@@ -10,31 +10,45 @@ service cloud.firestore {
         get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.access == 'leader';
     }
 
-    // Perfil: cada pessoa só acessa o próprio.
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
-    match /ministries/{mid} {
-      allow read: if isMember(mid);
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update, delete: if isLeader(mid);
+    // Agenda de ocupação (escalas e indisponibilidades): base da detecção de choques entre ministérios.
+    match /busy/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (
+        (request.resource.data.kind == 'schedule' && isLeader(request.resource.data.ministryId)) ||
+        (request.resource.data.kind == 'unavail' && request.resource.data.uid == request.auth.uid));
+      allow delete: if signedIn() && (
+        (resource.data.kind == 'schedule' && isLeader(resource.data.ministryId)) ||
+        (resource.data.kind == 'unavail' && resource.data.uid == request.auth.uid));
+      allow update: if false;
+    }
 
-      // Membros. Entrada por convite é feita por Cloud Function (Admin SDK).
+    match /ministries/{mid} {
+      // O código de convite é o próprio ID do ministério (longo e impossível de adivinhar).
+      allow get: if signedIn();
+      allow list: if signedIn() && request.auth.uid in resource.data.memberUids;
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid];
+      allow update: if isLeader(mid) || (signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
+        && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+        && request.auth.uid in request.resource.data.memberUids
+        && !(request.auth.uid in resource.data.memberUids));
+      allow delete: if isLeader(mid);
+
       match /members/{uid} {
         allow read: if isMember(mid);
-        // Quem cria o ministério vira o primeiro líder (escrita em lote).
-        allow create: if (signedIn() && request.auth.uid == uid
-                          && getAfter(base(mid)).data.ownerId == uid
-                          && request.resource.data.access == 'leader')
-                      || isLeader(mid);
-        allow update, delete: if isLeader(mid);
-        allow delete: if signedIn() && request.auth.uid == uid; // sair do ministério
-      }
-
-      match /songs/{id} {
-        allow read: if isMember(mid);
-        allow write: if isLeader(mid);
+        allow create: if (signedIn() && request.auth.uid == uid && (
+            (request.resource.data.access == 'leader' && getAfter(base(mid)).data.ownerId == uid) ||
+            (request.resource.data.access == 'member' && request.auth.uid in getAfter(base(mid)).data.memberUids)))
+          || isLeader(mid);
+        allow update: if isLeader(mid) || (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'bday']));
+        allow delete: if isLeader(mid);
       }
 
       match /notices/{id} {
@@ -46,16 +60,9 @@ service cloud.firestore {
         allow read: if isMember(mid);
         allow create, delete: if isLeader(mid);
         allow update: if isLeader(mid)
-          // membro só altera a própria confirmação de presença
           || (isMember(mid)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['conf'])
               && request.resource.data.conf.diff(resource.data.conf).affectedKeys().hasOnly([request.auth.uid]));
-      }
-
-      match /unavailability/{id} {
-        allow read: if isMember(mid);
-        allow create: if isMember(mid) && request.resource.data.uid == request.auth.uid;
-        allow delete: if isLeader(mid) || (isMember(mid) && resource.data.uid == request.auth.uid);
       }
 
       match /messages/{id} {

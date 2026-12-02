@@ -1,100 +1,29 @@
 import { useEffect, useState } from 'react';
-import { Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  User,
-} from 'firebase/auth';
-import { collection, doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { auth, db } from './src/firebase';
+import { ActivityIndicator, View, useColorScheme } from 'react-native';
+import { User, onAuthStateChanged } from 'firebase/auth';
+import { auth } from './src/firebase';
+import AuthScreen from './src/screens/AuthScreen';
+import Main from './src/screens/Main';
+import { dark, light } from './src/theme';
+import { ThemeCtx } from './src/ui';
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
-  const [log, setLog] = useState<string[]>([]);
-  const add = (t: string) => setLog((l) => [t, ...l]);
-
+  const sys = useColorScheme();
+  const [isDark, setIsDark] = useState(sys === 'dark');
+  const [user, setUser] = useState<User | null | undefined>(undefined);
   useEffect(() => onAuthStateChanged(auth, setUser), []);
-
-  const run = async (nome: string, fn: () => Promise<string | void>) => {
-    try {
-      const r = await fn();
-      add(`OK: ${nome}${r ? ' -> ' + r : ''}`);
-    } catch (e: any) {
-      add(`ERRO em ${nome}: ${e.code || e.message}`);
-    }
-  };
-
-  const criarConta = () =>
-    run('criar conta', async () => {
-      await createUserWithEmailAndPassword(auth, email.trim(), senha);
-    });
-
-  const entrar = () =>
-    run('entrar', async () => {
-      await signInWithEmailAndPassword(auth, email.trim(), senha);
-    });
-
-  const criarMinisterio = () =>
-    run('criar ministério', async () => {
-      if (!user) throw new Error('Entre primeiro');
-      const ref = doc(collection(db, 'ministries'));
-      const batch = writeBatch(db);
-      batch.set(ref, {
-        name: 'Ministério de teste',
-        ownerId: user.uid,
-        plan: 'free',
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'ministries', ref.id, 'members', user.uid), {
-        name: user.email,
-        role: 'Líder',
-        access: 'leader',
-        bday: '01-01',
-      });
-      await batch.commit();
-      const lido = await getDoc(ref);
-      return `lido do banco: "${lido.data()?.name}" (id ${ref.id})`;
-    });
+  const t = isDark ? dark : light;
+  const toggle = () => setIsDark(!isDark);
 
   return (
-    <ScrollView contentContainerStyle={s.box}>
-      <Text style={s.h}>Teste do Cresgate</Text>
-      <Text>{user ? `Logado como ${user.email}` : 'Ninguém logado'}</Text>
-
-      {!user && (
-        <>
-          <TextInput style={s.in} placeholder="E-mail" autoCapitalize="none" value={email} onChangeText={setEmail} />
-          <TextInput style={s.in} placeholder="Senha (mín. 6)" secureTextEntry value={senha} onChangeText={setSenha} />
-          <View style={s.row}>
-            <Button title="Criar conta" onPress={criarConta} />
-            <Button title="Entrar" onPress={entrar} />
-          </View>
-        </>
+    <ThemeCtx.Provider value={t}>
+      {user === undefined ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}><ActivityIndicator color={t.ac} /></View>
+      ) : user ? (
+        <Main user={user} isDark={isDark} onToggle={toggle} />
+      ) : (
+        <AuthScreen theme={t} isDark={isDark} onToggle={toggle} />
       )}
-
-      {user && (
-        <View style={s.row}>
-          <Button title="Criar ministério de teste" onPress={criarMinisterio} />
-          <Button title="Sair" onPress={() => signOut(auth)} />
-        </View>
-      )}
-
-      {log.map((l, i) => (
-        <Text key={i} style={l.startsWith('ERRO') ? s.err : s.ok}>{l}</Text>
-      ))}
-    </ScrollView>
+    </ThemeCtx.Provider>
   );
 }
-
-const s = StyleSheet.create({
-  box: { padding: 24, gap: 12, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  h: { fontSize: 22, fontWeight: '700' },
-  in: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 10 },
-  row: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  ok: { color: '#1f7a4d' },
-  err: { color: '#b3261e' },
-});
