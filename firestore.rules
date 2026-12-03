@@ -4,35 +4,42 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function base(mid) { return /databases/$(database)/documents/ministries/$(mid); }
-    function isMember(mid) { return signedIn() && exists(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)); }
+    function md(mid) { return get(base(mid)).data; }
+    function isMember(mid) { return signedIn() && request.auth.uid in md(mid).memberUids; }
     function isLeader(mid) {
-      return isMember(mid) &&
-        get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.access == 'leader';
+      return signedIn() && request.auth.uid in md(mid).get('leaderUids', [md(mid).ownerId]);
+    }
+    function isLeaderAfter(mid) {
+      return signedIn() && request.auth.uid in getAfter(base(mid)).data.get('leaderUids', [getAfter(base(mid)).data.ownerId]);
     }
 
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
-    // Agenda de ocupação (escalas e indisponibilidades): base da detecção de choques entre ministérios.
+    // Agenda de ocupação (escalas e indisponibilidades) usada para achar choques entre ministérios.
     match /busy/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && (
         (request.resource.data.kind == 'schedule' && isLeader(request.resource.data.ministryId)) ||
-        (request.resource.data.kind == 'unavail' && request.resource.data.uid == request.auth.uid));
+        (request.resource.data.kind == 'unavail' && request.resource.data.createdBy == request.auth.uid));
+      allow update: if signedIn() && resource.data.kind == 'schedule'
+        && request.resource.data.kind == 'schedule'
+        && request.resource.data.ministryId == resource.data.ministryId
+        && isLeader(resource.data.ministryId);
       allow delete: if signedIn() && (
         (resource.data.kind == 'schedule' && isLeader(resource.data.ministryId)) ||
-        (resource.data.kind == 'unavail' && resource.data.uid == request.auth.uid));
-      allow update: if false;
+        (resource.data.kind == 'unavail' && resource.data.get('createdBy', '') == request.auth.uid));
     }
 
     match /ministries/{mid} {
-      // O código de convite é o próprio ID do ministério (longo e impossível de adivinhar).
+      // O código de convite é o próprio ID (longo e impossível de adivinhar).
       allow get: if signedIn();
       allow list: if signedIn() && request.auth.uid in resource.data.memberUids;
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.memberUids == [request.auth.uid];
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.leaderUids == [request.auth.uid];
       allow update: if isLeader(mid) || (signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
         && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
@@ -40,14 +47,21 @@ service cloud.firestore {
         && !(request.auth.uid in resource.data.memberUids));
       allow delete: if isLeader(mid);
 
-      match /members/{uid} {
+      // Cadastro de pessoas do ministério (com ou sem conta no app).
+      match /members/{id} {
         allow read: if isMember(mid);
-        allow create: if (signedIn() && request.auth.uid == uid && (
-            (request.resource.data.access == 'leader' && getAfter(base(mid)).data.ownerId == uid) ||
-            (request.resource.data.access == 'member' && request.auth.uid in getAfter(base(mid)).data.memberUids)))
-          || isLeader(mid);
-        allow update: if isLeader(mid) || (signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'bday']));
+        allow create: if isLeaderAfter(mid)
+          || (signedIn() && request.resource.data.get('uid', '') == request.auth.uid
+              && request.auth.uid in getAfter(base(mid)).data.memberUids);
+        allow update: if isLeader(mid)
+          || (isMember(mid)
+              && (resource.data.get('uid', '') == request.auth.uid || id == request.auth.uid)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'bday', 'phone', 'email']))
+          || (isMember(mid)
+              && resource.data.get('uid', '') == ''
+              && resource.data.get('email', '') == request.auth.token.email.lower()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
+              && request.resource.data.uid == request.auth.uid);
         allow delete: if isLeader(mid);
       }
 
@@ -60,9 +74,7 @@ service cloud.firestore {
         allow read: if isMember(mid);
         allow create, delete: if isLeader(mid);
         allow update: if isLeader(mid)
-          || (isMember(mid)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['conf'])
-              && request.resource.data.conf.diff(resource.data.conf).affectedKeys().hasOnly([request.auth.uid]));
+          || (isMember(mid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['conf']));
       }
 
       match /messages/{id} {
