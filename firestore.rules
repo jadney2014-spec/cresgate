@@ -6,30 +6,19 @@ service cloud.firestore {
     function base(mid) { return /databases/$(database)/documents/ministries/$(mid); }
     function md(mid) { return get(base(mid)).data; }
     function isMember(mid) { return signedIn() && request.auth.uid in md(mid).memberUids; }
-    function isLeader(mid) {
+    function isAdmin(mid) {
       return signedIn() && request.auth.uid in md(mid).get('leaderUids', [md(mid).ownerId]);
     }
-    function isLeaderAfter(mid) {
+    function isAdminAfter(mid) {
       return signedIn() && request.auth.uid in getAfter(base(mid)).data.get('leaderUids', [getAfter(base(mid)).data.ownerId]);
+    }
+    function leadsNet(mid, nid) {
+      return isMember(mid) && nid != '' &&
+        request.auth.uid in get(/databases/$(database)/documents/ministries/$(mid)/networks/$(nid)).data.get('leaderUids', []);
     }
 
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
-    }
-
-    // Agenda de ocupação (escalas e indisponibilidades) usada para achar choques entre ministérios.
-    match /busy/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn() && (
-        (request.resource.data.kind == 'schedule' && isLeader(request.resource.data.ministryId)) ||
-        (request.resource.data.kind == 'unavail' && request.resource.data.createdBy == request.auth.uid));
-      allow update: if signedIn() && resource.data.kind == 'schedule'
-        && request.resource.data.kind == 'schedule'
-        && request.resource.data.ministryId == resource.data.ministryId
-        && isLeader(resource.data.ministryId);
-      allow delete: if signedIn() && (
-        (resource.data.kind == 'schedule' && isLeader(resource.data.ministryId)) ||
-        (resource.data.kind == 'unavail' && resource.data.get('createdBy', '') == request.auth.uid));
     }
 
     match /ministries/{mid} {
@@ -40,47 +29,76 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberUids == [request.auth.uid]
         && request.resource.data.leaderUids == [request.auth.uid];
-      allow update: if isLeader(mid) || (signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
-        && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
-        && request.auth.uid in request.resource.data.memberUids
-        && !(request.auth.uid in resource.data.memberUids));
-      allow delete: if isLeader(mid);
+      allow update: if isAdmin(mid)
+        // entrar com o código de convite
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+            && request.auth.uid in request.resource.data.memberUids
+            && !(request.auth.uid in resource.data.memberUids))
+        // sair do ministério
+        || (signedIn() && request.auth.uid in resource.data.memberUids
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'leaderUids'])
+            && !(request.auth.uid in request.resource.data.memberUids)
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+            && request.resource.data.get('leaderUids', []).hasOnly(resource.data.get('leaderUids', [resource.data.ownerId]))
+            && request.resource.data.get('leaderUids', [resource.data.ownerId]).size() > 0);
+      allow delete: if isAdmin(mid);
 
-      // Cadastro de pessoas do ministério (com ou sem conta no app).
       match /members/{id} {
         allow read: if isMember(mid);
-        allow create: if isLeaderAfter(mid)
+        allow create: if isAdminAfter(mid)
           || (signedIn() && request.resource.data.get('uid', '') == request.auth.uid
               && request.auth.uid in getAfter(base(mid)).data.memberUids);
-        allow update: if isLeader(mid)
+        allow update: if isAdmin(mid)
           || (isMember(mid)
               && (resource.data.get('uid', '') == request.auth.uid || id == request.auth.uid)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'bday', 'phone', 'email']))
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'funcoes', 'bday', 'phone']))
           || (isMember(mid)
               && resource.data.get('uid', '') == ''
+              && resource.data.get('email', '') != ''
               && resource.data.get('email', '') == request.auth.token.email.lower()
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
               && request.resource.data.uid == request.auth.uid);
-        allow delete: if isLeader(mid);
+        allow delete: if isAdmin(mid);
+      }
+
+      match /networks/{id} {
+        allow read: if isMember(mid);
+        allow write: if isAdmin(mid);
       }
 
       match /notices/{id} {
         allow read: if isMember(mid);
-        allow write: if isLeader(mid);
+        allow write: if isAdmin(mid);
       }
 
       match /schedules/{id} {
         allow read: if isMember(mid);
-        allow create, delete: if isLeader(mid);
-        allow update: if isLeader(mid)
-          || (isMember(mid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['conf']));
+        allow create: if isAdmin(mid) || leadsNet(mid, request.resource.data.get('networkId', ''));
+        allow delete: if isAdmin(mid) || leadsNet(mid, resource.data.get('networkId', ''));
+        allow update: if isAdmin(mid)
+          || (leadsNet(mid, resource.data.get('networkId', ''))
+              && request.resource.data.get('networkId', '') == resource.data.get('networkId', ''))
+          || (isMember(mid)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['conf'])
+              && request.resource.data.conf.diff(resource.data.conf).affectedKeys().hasOnly([request.auth.uid]));
+      }
+
+      match /unavailability/{id} {
+        allow read: if isMember(mid);
+        allow create: if isMember(mid) && request.resource.data.createdBy == request.auth.uid
+          && (isAdmin(mid)
+              || request.resource.data.memberId == request.auth.uid
+              || get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.resource.data.memberId)).data.get('uid', '') == request.auth.uid);
+        allow delete: if isAdmin(mid) || (isMember(mid) && resource.data.get('createdBy', '') == request.auth.uid);
+        allow update: if false;
       }
 
       match /messages/{id} {
         allow read: if isMember(mid);
         allow create: if isMember(mid) && request.resource.data.uid == request.auth.uid;
-        allow delete: if isLeader(mid) || (isMember(mid) && resource.data.uid == request.auth.uid);
+        allow delete: if isAdmin(mid) || (isMember(mid) && resource.data.uid == request.auth.uid);
         allow update: if false;
       }
     }

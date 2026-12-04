@@ -3,6 +3,7 @@ import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'r
 import { Ionicons } from '@expo/vector-icons';
 import { Theme, light } from './theme';
 
+export const ALERT_RED = '#C62828';
 export const ThemeCtx = createContext<Theme>(light);
 export const useT = () => useContext(ThemeCtx);
 
@@ -11,19 +12,24 @@ export function Icon({ name, size = 20, color, style }: any) {
   return <Ionicons name={name} size={size} color={color || t.ink} style={style} />;
 }
 
-export function Avatar({ name, size = 36, check }: { name: string; size?: number; check?: boolean }) {
+export function Avatar({ name, size = 36, check, warn }: { name: string; size?: number; check?: boolean; warn?: boolean }) {
   const t = useT();
   let h = 0;
   for (const ch of name || '?') h = (h * 31 + ch.charCodeAt(0)) % 360;
   const ini = (name || '?').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   return (
     <View style={{ width: size, height: size, marginRight: 6 }}>
-      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: `hsl(${h}, 70%, 82%)`, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: `hsl(${h}, 70%, 82%)`, alignItems: 'center', justifyContent: 'center', borderWidth: warn ? 3 : 0, borderColor: ALERT_RED }}>
         <Text style={{ color: '#1B2340', fontWeight: '700', fontSize: size * 0.38 }}>{ini}</Text>
       </View>
       {check && (
         <View style={{ position: 'absolute', right: -3, bottom: -3, backgroundColor: t.card, borderRadius: 9 }}>
           <Ionicons name="checkmark-circle" size={size * 0.45} color={t.ok} />
+        </View>
+      )}
+      {warn && (
+        <View style={{ position: 'absolute', right: -4, top: -4, backgroundColor: ALERT_RED, borderRadius: 9, width: 18, height: 18, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="alert" size={13} color="#fff" />
         </View>
       )}
     </View>
@@ -67,10 +73,11 @@ export function Pill({ text, color, bg }: any) {
   return <View style={{ backgroundColor: bg || t.chip, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 6 }}><Text style={{ color: color || t.ink, fontSize: 11, fontWeight: '700' }}>{text}</Text></View>;
 }
 
-export function Chip({ text, on, onPress }: any) {
+export function Chip({ text, on, onPress, icon }: any) {
   const t = useT();
   return (
-    <Pressable onPress={onPress} style={{ backgroundColor: on ? t.ac : t.chip, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: on ? t.ac : t.chip, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+      {!!icon && <Ionicons name={icon} size={14} color={on ? t.acx : t.ink} style={{ marginRight: 5 }} />}
       <Text style={{ color: on ? t.acx : t.ink, fontWeight: '600', fontSize: 13 }}>{text}</Text>
     </Pressable>
   );
@@ -118,7 +125,7 @@ export function Sheet({ visible, title, onClose, children }: any) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(10,14,40,.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-        <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 540, maxHeight: '92%', backgroundColor: t.card, borderRadius: 22, padding: 18 }}>
+        <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 560, maxHeight: '92%', backgroundColor: t.card, borderRadius: 22, padding: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ color: t.ink, fontSize: 20, fontWeight: '700', flex: 1 }}>{title}</Text>
             <Pressable onPress={onClose} accessibilityLabel="Fechar" style={{ padding: 4 }}><Icon name="close" size={24} /></Pressable>
@@ -126,6 +133,36 @@ export function Sheet({ visible, title, onClose, children }: any) {
           <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </Pressable>
       </Pressable>
+    </Modal>
+  );
+}
+
+// Alerta de choque: janela vermelha que não fecha ao tocar fora; exige uma decisão.
+export function AlertModal({ visible, title, subtitle, items, confirmText, cancelText, onCancel, onConfirm }: any) {
+  const t = useT();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(70,0,0,.75)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+        <View style={{ width: '100%', maxWidth: 540, maxHeight: '92%', backgroundColor: t.card, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: ALERT_RED }}>
+          <View style={{ backgroundColor: ALERT_RED, alignItems: 'center', padding: 18 }}>
+            <Ionicons name="warning" size={52} color="#fff" />
+            <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 6, textAlign: 'center' }}>{title}</Text>
+            {!!subtitle && <Text style={{ color: '#fff', marginTop: 4, textAlign: 'center' }}>{subtitle}</Text>}
+          </View>
+          <ScrollView style={{ maxHeight: 300, padding: 16 }}>
+            {(items || []).map((it: any, i: number) => (
+              <View key={i} style={{ marginBottom: 12 }}>
+                <Text style={{ color: t.ink, fontWeight: '800', fontSize: 15 }}>{it.title}</Text>
+                {(it.lines || []).map((l: string, j: number) => <Text key={j} style={{ color: t.ink, fontSize: 13, marginTop: 2 }}>• {l}</Text>)}
+              </View>
+            ))}
+          </ScrollView>
+          <View style={{ padding: 16, paddingTop: 4, flexDirection: 'row', flexWrap: 'wrap' }}>
+            <Btn title={cancelText || 'Voltar e ajustar'} icon="arrow-back" onPress={onCancel} />
+            <Btn kind="danger" title={confirmText || 'Salvar mesmo assim'} onPress={onConfirm} />
+          </View>
+        </View>
+      </View>
     </Modal>
   );
 }
