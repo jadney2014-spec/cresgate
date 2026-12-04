@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Admin from './Admin';
 import { Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { User, signOut } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, limit, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
@@ -7,7 +8,7 @@ import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon,
 import { CATALOG, Clash, Member, Ministry, Msg, Network, Notice, SUGGESTED_NETWORKS, Schedule, Unav, addUnav, allClashes, bySched, candidateClashes, createMinistry, createSuggestedNetworks, daysUntil, deleteNetwork, emailOf, endOf, fmtDate, funcs, joinMinistry, leaveMinistry, leadersOf, muid, removeMember, saveMember, saveNetwork, saveSchedule, setAdmin, todayStr, useList } from '../data';
 
 const NAV1 = [['inicio', 'Início', 'home-outline'], ['escalas', 'Escalas', 'calendar-outline'], ['redes', 'Redes', 'git-network-outline'], ['mensagens', 'Mensagens', 'chatbubble-ellipses-outline'], ['ministerio', 'Ministério', 'people-outline']];
-const NAV2 = [['visao', 'Visão geral', 'grid-outline'], ['avisos', 'Avisos', 'megaphone-outline'], ['indisp', 'Indisponibilidades', 'ban-outline'], ['panorama', 'Panorama de escalas', 'bar-chart-outline'], ['aniversarios', 'Aniversariantes', 'gift-outline'], ['planos', 'Planos', 'star-outline']];
+const NAV2 = [['visao', 'Visão geral', 'grid-outline'], ['avisos', 'Avisos', 'megaphone-outline'], ['indisp', 'Indisponibilidades', 'ban-outline'], ['panorama', 'Panorama de escalas', 'bar-chart-outline'], ['aniversarios', 'Aniversariantes', 'gift-outline'], ['admin', 'Administração', 'shield-checkmark-outline']];
 const NAV3 = [['config', 'Configurações', 'settings-outline']];
 const BAR = ['inicio', 'escalas', 'redes', 'ministerio'];
 const TITLES: Record<string, string> = { perfil: 'Perfil', ...Object.fromEntries([...NAV1, ...NAV2, ...NAV3].map((n) => [n[0], n[1]])) };
@@ -858,9 +859,9 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   const go = (r: string) => { setRoute(r); setMore(false); };
   const openProfile = (pid?: string | null) => { setProfileId(pid || null); setRoute('perfil'); setMore(false); };
   const c: any = { user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
-  const screens: any = { inicio: Home, escalas: Escalas, redes: Redes, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: Visao, avisos: Avisos, indisp: Indisp, panorama: Panorama, aniversarios: Aniversarios, planos: Planos, config: Config };
+  const screens: any = { inicio: Home, escalas: Escalas, redes: Redes, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: Visao, avisos: Avisos, indisp: Indisp, panorama: Panorama, aniversarios: Aniversarios, admin: Admin, config: Config };
   const Cur = screens[route] || Home;
-  const needs = !ministry && !['inicio', 'config', 'planos'].includes(route);
+  const needs = !ministry && !['inicio', 'config'].includes(route);
   const display = user.displayName || user.email || '';
 
   const Item = ({ k, label, icon }: any) => {
@@ -884,7 +885,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
               <Icon name="chevron-forward" color={t.acx} size={18} />
             </Pressable>
             <View style={{ backgroundColor: t.chip, borderRadius: 20, padding: 6, marginBottom: 12 }}>{NAV1.map((n) => <Item key={n[0]} k={n[0]} label={n[1]} icon={n[2]} />)}</View>
-            {NAV2.map((n) => <Item key={n[0]} k={n[0]} label={n[1]} icon={n[2]} />)}
+            {NAV2.filter((n) => n[0] !== 'admin' || isAdmin).map((n) => <Item key={n[0]} k={n[0]} label={n[1]} icon={n[2]} />)}
             <View style={{ height: 1, backgroundColor: t.line, marginVertical: 10 }} />
             {NAV3.map((n) => <Item key={n[0]} k={n[0]} label={n[1]} icon={n[2]} />)}
           </ScrollView>
@@ -935,7 +936,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
       </View>
 
       <Sheet visible={more} title="Menu" onClose={() => setMore(false)}>
-        {[...NAV1.filter((n) => !BAR.includes(n[0])), ...NAV2, ...NAV3].map((n) => <Item key={n[0]} k={n[0]} label={n[1]} icon={n[2]} />)}
+        {[...NAV1.filter((n) => !BAR.includes(n[0])), ...NAV2.filter((n) => n[0] !== 'admin' || isAdmin), ...NAV3].map((n) => <Item key={n[0]} k={n[0]} label={n[1]} icon={n[2]} />)}
       </Sheet>
       <Sheet visible={pick} title="Seus ministérios" onClose={() => setPick(false)}>
         {ministries.map((m) => (
