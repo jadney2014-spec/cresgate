@@ -1,7 +1,1 @@
-{
-  "projects": {
-    "default": "cresgate-dev",
-    "dev": "cresgate-dev",
-    "prod": "cresgate-prod"
-  }
-}
+{"projects":{"default":"cresgate-4f582","dev":"cresgate-4f582"}}

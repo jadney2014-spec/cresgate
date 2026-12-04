@@ -68,6 +68,17 @@ service cloud.firestore {
         allow write: if isAdmin(mid);
       }
 
+      // Link pessoal de confirmação: quem tem o código (aleatório) lê e responde; só quem gerencia a rede cria e apaga.
+      match /rsvp/{token} {
+        allow get: if true;
+        allow list: if isMember(mid);
+        allow create: if isAdmin(mid) || leadsNet(mid, request.resource.data.get('networkId', ''));
+        allow delete: if isAdmin(mid) || leadsNet(mid, resource.data.get('networkId', ''));
+        allow update: if isAdmin(mid) || leadsNet(mid, resource.data.get('networkId', ''))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reason', 'respondedAt'])
+              && request.resource.data.status in ['yes', 'no', 'pending']
+              && request.resource.data.get('reason', '').size() <= 200);
+      }
       match /notices/{id} {
         allow read: if isMember(mid);
         allow write: if isAdmin(mid);

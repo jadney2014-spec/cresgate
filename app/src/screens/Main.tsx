@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Admin from './Admin';
+import { ScheduleCard, Escalas } from './Escalas';
+import { Calendario, Indisp, NotifSheet } from './Extras';
+import { buildNotifs, notifyNew, readSeen } from '../extra';
 import { Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { User, signOut } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, limit, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
@@ -8,7 +11,7 @@ import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon,
 import { CATALOG, Clash, Member, Ministry, Msg, Network, Notice, SUGGESTED_NETWORKS, Schedule, Unav, addUnav, allClashes, bySched, candidateClashes, createMinistry, createSuggestedNetworks, daysUntil, deleteNetwork, emailOf, endOf, fmtDate, funcs, joinMinistry, leaveMinistry, leadersOf, muid, removeMember, saveMember, saveNetwork, saveSchedule, setAdmin, todayStr, useList } from '../data';
 
 const NAV1 = [['inicio', 'Início', 'home-outline'], ['escalas', 'Escalas', 'calendar-outline'], ['redes', 'Redes', 'git-network-outline'], ['mensagens', 'Mensagens', 'chatbubble-ellipses-outline'], ['ministerio', 'Ministério', 'people-outline']];
-const NAV2 = [['visao', 'Visão geral', 'grid-outline'], ['avisos', 'Avisos', 'megaphone-outline'], ['indisp', 'Indisponibilidades', 'ban-outline'], ['panorama', 'Panorama de escalas', 'bar-chart-outline'], ['aniversarios', 'Aniversariantes', 'gift-outline'], ['admin', 'Administração', 'shield-checkmark-outline']];
+const NAV2 = [['visao', 'Visão geral', 'grid-outline'], ['avisos', 'Avisos', 'megaphone-outline'], ['indisp', 'Indisponibilidades', 'ban-outline'], ['panorama', 'Panorama de escalas', 'bar-chart-outline'], ['aniversarios', 'Aniversariantes', 'gift-outline'], ['calendario', 'Calendário', 'calendar-number-outline'], ['admin', 'Administração', 'shield-checkmark-outline']];
 const NAV3 = [['config', 'Configurações', 'settings-outline']];
 const BAR = ['inicio', 'escalas', 'redes', 'ministerio'];
 const TITLES: Record<string, string> = { perfil: 'Perfil', ...Object.fromEntries([...NAV1, ...NAV2, ...NAV3].map((n) => [n[0], n[1]])) };
@@ -60,7 +63,7 @@ function shareText(s: Schedule, c: any) {
 }
 
 /* ---------- Cartão de escala ---------- */
-function ScheduleCard({ s, c, onEdit }: any) {
+function OldScheduleCard({ s, c, onEdit }: any) {
   const t = useT();
   const team: Member[] = (s.memberIds || []).map((id: string) => c.members.find((m: Member) => m.id === id)).filter(Boolean);
   const mine = !!c.me && (s.memberIds || []).includes(c.me.id);
@@ -224,7 +227,7 @@ function Home(c: any) {
 }
 
 /* ---------- Escalas ---------- */
-function Escalas(c: any) {
+function OldEscalas(c: any) {
   const t = useT();
   const [tab, setTab] = useState<'up' | 'past'>('up');
   const [open, setOpen] = useState(false);
@@ -673,7 +676,7 @@ function Avisos(c: any) {
 }
 
 /* ---------- Indisponibilidades ---------- */
-function Indisp(c: any) {
+function OldIndisp(c: any) {
   const t = useT();
   const [who, setWho] = useState('');
   const [date, setDate] = useState(todayStr());
@@ -832,6 +835,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   const ministry = ministries.find((m) => m.id === mid) || ministries[0] || null;
   const id = ministry?.id || null;
   const members = useList<Member>(id ? () => collection(db, 'ministries', id, 'members') : null, [id]);
+  const rsvps = useList<any>(id ? () => collection(db, 'ministries', id, 'rsvp') : null, [id]);
   const networks = useList<Network>(id ? () => collection(db, 'ministries', id, 'networks') : null, [id]);
   const schedules = useList<Schedule>(id ? () => collection(db, 'ministries', id, 'schedules') : null, [id]);
   const notices = useList<Notice>(id ? () => collection(db, 'ministries', id, 'notices') : null, [id]);
@@ -856,10 +860,14 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
     return all.filter((k) => k.memberId === me?.id || [k.a, k.b].some((i) => !!i.networkId && ledNets.includes(i.networkId)));
   }, [schedules, unavs, members, today, isAdmin, me?.id, ledNets.join(',')]);
 
+  const [seen, setSeen] = useState(() => readSeen(user.uid));
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifs = useMemo(() => buildNotifs({ user, me, members, schedules, rsvps, notices, clashes, networks, isAdmin, seen }), [user.uid, me?.id, members, schedules, rsvps, notices, clashes, networks, isAdmin, seen]);
+  useEffect(() => { notifyNew(notifs); }, [notifs.map((n) => n.key).join('|')]);
   const go = (r: string) => { setRoute(r); setMore(false); };
   const openProfile = (pid?: string | null) => { setProfileId(pid || null); setRoute('perfil'); setMore(false); };
-  const c: any = { user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
-  const screens: any = { inicio: Home, escalas: Escalas, redes: Redes, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: Visao, avisos: Avisos, indisp: Indisp, panorama: Panorama, aniversarios: Aniversarios, admin: Admin, config: Config };
+  const c: any = { rsvps, notifs, seen, setSeen, user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
+  const screens: any = { inicio: Home, escalas: Escalas, redes: Redes, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: Visao, avisos: Avisos, indisp: Indisp, panorama: Panorama, aniversarios: Aniversarios, admin: Admin, calendario: Calendario, config: Config };
   const Cur = screens[route] || Home;
   const needs = !ministry && !['inicio', 'config'].includes(route);
   const display = user.displayName || user.email || '';
@@ -898,9 +906,9 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
           <Pressable onPress={() => (ministries.length ? setPick(true) : setAddMin(true))} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.chip, borderRadius: 22, paddingHorizontal: 12, paddingVertical: 8, maxWidth: wide ? 260 : 150 }}>
             <Text numberOfLines={1} style={{ color: t.ink, fontWeight: '600', flexShrink: 1 }}>{ministry?.name || 'Sem ministério'}</Text><Icon name="chevron-down" size={16} style={{ marginLeft: 4 }} />
           </Pressable>
-          <Pressable onPress={() => setClashOpen(true)} accessibilityLabel="Choques de escala" style={{ marginLeft: 10, padding: 4 }}>
+          <Pressable onPress={() => setNotifOpen(true)} accessibilityLabel="Notificações" style={{ marginLeft: 10, padding: 4 }}>
             <Icon name="notifications-outline" size={24} />
-            {clashes.length > 0 && <View style={{ position: 'absolute', top: 0, right: 0, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: ALERT_RED, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{clashes.length}</Text></View>}
+            {notifs.length > 0 && <View style={{ position: 'absolute', top: 0, right: 0, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: ALERT_RED, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{notifs.length}</Text></View>}
           </Pressable>
           {!wide && <Pressable onPress={() => openProfile(me?.id)} accessibilityLabel="Abrir meu perfil" style={{ marginLeft: 8 }}><Avatar name={display} size={32} /></Pressable>}
         </View>
@@ -960,6 +968,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
           </View>
         )}
       </Sheet>
+      <NotifSheet c={c} visible={notifOpen} onClose={() => setNotifOpen(false)} />
       <MinistrySheet c={c} visible={addMin} onClose={() => setAddMin(false)} />
     </View>
   );

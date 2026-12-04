@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { addDoc, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
+import { Importar } from './Extras';
 import { ALERT_RED, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
 import { CATALOG, Member, Network, funcs, leadersOf, muid, removeMember, todayStr } from '../data';
 
@@ -119,7 +120,7 @@ function Form({ c, editing, onDone }: any) {
 
 export default function Admin(c: any) {
   const t = useT();
-  const [tab, setTab] = useState<'cad' | 'pes' | 'min'>('cad');
+  const [tab, setTab] = useState<'cad' | 'pes' | 'min' | 'imp'>('cad');
   const [editing, setEditing] = useState<Member | null>(null);
   const [q, setQ] = useState('');
   const [name, setName] = useState(c.ministry?.name || '');
@@ -160,9 +161,11 @@ export default function Admin(c: any) {
         <Chip icon="person-add-outline" text={editing ? 'Editando membro' : 'Cadastrar membro'} on={tab === 'cad'} onPress={() => setTab('cad')} />
         <Chip icon="people-outline" text="Pessoas" on={tab === 'pes'} onPress={() => setTab('pes')} />
         <Chip icon="business-outline" text="Ministério" on={tab === 'min'} onPress={() => setTab('min')} />
+        <Chip icon={'cloud-upload-outline'} text={'Importar planilha'} on={tab === 'imp'} onPress={() => setTab('imp')} />
       </View>
       {!!msg && <Text style={{ color: t.ok, fontWeight: '700', marginVertical: 6 }}>{msg}</Text>}
 
+      {tab === 'imp' && <Importar c={c} />}
       {tab === 'cad' && <Form c={c} editing={editing} onDone={() => { setEditing(null); setTab('pes'); }} />}
 
       {tab === 'pes' && (

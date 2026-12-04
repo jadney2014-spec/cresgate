@@ -9,7 +9,7 @@ export type Member = { id: string; name: string; role?: string; funcoes?: string
 export type Schedule = { id: string; title: string; date: string; start: string; end: string; memberIds: string[]; conf: Record<string, boolean>; networkId?: string; networkName?: string };
 export type Notice = { id: string; text: string; date: string };
 export type Msg = { id: string; uid: string; name: string; text: string };
-export type Unav = { id: string; memberId: string; date: string; reason?: string; createdBy: string };
+export type Unav = { id: string; memberId: string; date: string; reason?: string; createdBy: string; start?: string; end?: string; groupId?: string };
 
 export const CATALOG: { group: string; icon: string; items: string[] }[] = [
   { group: 'Ministério pastoral', icon: 'ribbon-outline', items: ['Apóstolo', 'Bispo', 'Pastor presidente', 'Pastor', 'Pastora', 'Co-pastor', 'Evangelista', 'Missionário(a)', 'Presbítero', 'Diácono', 'Diaconisa', 'Cooperador(a)', 'Auxiliar'] },
@@ -52,7 +52,7 @@ export const endOf = (start: string, end?: string) => {
 export type ClashItem = { label: string; date: string; start: string; end: string; scheduleId?: string; networkId?: string };
 export type Clash = { key: string; memberId: string; name: string; date: string; a: ClashItem; b: ClashItem };
 const schedItem = (s: Schedule): ClashItem => ({ label: `${s.title} · ${s.networkName || 'Sem rede'}`, date: s.date, start: s.start, end: s.end, scheduleId: s.id, networkId: s.networkId });
-const unavItem = (u: Unav): ClashItem => ({ label: `Indisponível${u.reason ? ' – ' + u.reason : ''}`, date: u.date, start: '00:00', end: '23:59' });
+const unavItem = (u: Unav): ClashItem => ({ label: `Indisponível${u.reason ? ' – ' + u.reason : ''}`, date: u.date, start: u.start || '00:00', end: u.end || '23:59' });
 
 export function allClashes(schedules: Schedule[], unavs: Unav[], members: Member[], from: string): Clash[] {
   const out: Clash[] = [];
