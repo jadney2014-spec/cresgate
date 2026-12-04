@@ -155,3 +155,13 @@ export async function promptInstall() {
   try { await deferred.userChoice; } catch {}
   deferred = null;
 }
+/* ---------- Utilitarios da interface (v3) ---------- */
+let _action = '';
+export const setAction = (a: string) => { _action = a; };
+export const takeAction = () => { const a = _action; _action = ''; return a; };
+export const emit = (n: string) => { if (Platform.OS === 'web') window.dispatchEvent(new Event('cresgate-' + n)); };
+export const openSearch = () => emit('search');
+export const toast = (msg: string) => { if (Platform.OS === 'web') window.dispatchEvent(new CustomEvent('cresgate-toast', { detail: msg })); };
+export const readFlag = (k: string) => { try { return localStorage.getItem('cresgate-' + k) === '1'; } catch { return false; } };
+export const setFlag = (k: string, v = true) => { try { if (v) localStorage.setItem('cresgate-' + k, '1'); else localStorage.removeItem('cresgate-' + k); } catch {} };
+export const inviteLink = (mid: string) => `${origin()}/?join=${mid}`;

@@ -1,17 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
 import { Clash, Member, Network, Schedule, bySched, candidateClashes, daysUntil, endOf, fmtDate, funcs, muid, todayStr } from '../data';
-import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, waLink } from '../extra';
+import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, takeAction, waLink } from '../extra';
 import { CultoSheet, CultoSummary, cultoText } from './Culto';
 
 function NetPill({ name }: { name?: string }) {
   return <View style={{ backgroundColor: netColor(name), borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 6 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{name || 'Sem rede'}</Text></View>;
 }
 
-async function respond(c: any, s: Schedule, m: Member, status: 'yes' | 'no' | 'pending', reason = '') {
+export async function respond(c: any, s: Schedule, m: Member, status: 'yes' | 'no' | 'pending', reason = '') {
   const mid = c.ministry.id;
   const b = writeBatch(db);
   const r = (c.rsvps as any[]).find((x) => x.scheduleId === s.id && x.memberId === m.id);
@@ -291,6 +291,11 @@ export function Escalas(c: any) {
     finally { setBusy(false); setAlertOpen(false); }
   };
 
+  useEffect(() => {
+    const a = takeAction();
+    if (a === 'nova' && canCreate) openForm();
+    if (a === 'culto' && canCreate) { setCultoEdit(null); setCultoOpen(true); }
+  }, []);
   const dates = repeat && !edit ? Array.from({ length: weeks }, (_, i) => addDays(date, 7 * i)) : [date];
   const save = () => {
     setErr('');

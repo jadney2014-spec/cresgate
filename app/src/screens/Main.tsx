@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Admin from './Admin';
+import { HomeV2, RedesV2, Relatorios, GlobalLayer, NavBadge } from './Hub';
 import { ScheduleCard, Escalas } from './Escalas';
 import { Calendario, Indisp, NotifSheet } from './Extras';
-import { buildNotifs, notifyNew, readSeen } from '../extra';
+import { buildNotifs, notifyNew, openSearch, readSeen } from '../extra';
 import { Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { User, signOut } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, limit, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
@@ -867,7 +868,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   const go = (r: string) => { setRoute(r); setMore(false); };
   const openProfile = (pid?: string | null) => { setProfileId(pid || null); setRoute('perfil'); setMore(false); };
   const c: any = { rsvps, notifs, seen, setSeen, user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
-  const screens: any = { inicio: Home, escalas: Escalas, redes: Redes, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: Visao, avisos: Avisos, indisp: Indisp, panorama: Panorama, aniversarios: Aniversarios, admin: Admin, calendario: Calendario, config: Config };
+  const screens: any = { inicio: HomeV2, escalas: Escalas, redes: RedesV2, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: Visao, avisos: Avisos, indisp: Indisp, panorama: Relatorios, aniversarios: Aniversarios, admin: Admin, calendario: Calendario, config: Config };
   const Cur = screens[route] || Home;
   const needs = !ministry && !['inicio', 'config'].includes(route);
   const display = user.displayName || user.email || '';
@@ -877,7 +878,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
     return (
       <Pressable onPress={() => go(k)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? t.ac : 'transparent' }}>
         <Icon name={icon} size={20} color={on ? t.acx : t.ink} style={{ width: 30 }} />
-        <Text style={{ color: on ? t.acx : t.ink, fontWeight: '600' }}>{label}</Text>
+        <Text style={{ color: on ? t.acx : t.ink, fontWeight: '600' }}>{label}</Text><NavBadge k={k} c={c} />
       </Pressable>
     );
   };
@@ -906,6 +907,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
           <Pressable onPress={() => (ministries.length ? setPick(true) : setAddMin(true))} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.chip, borderRadius: 22, paddingHorizontal: 12, paddingVertical: 8, maxWidth: wide ? 260 : 150 }}>
             <Text numberOfLines={1} style={{ color: t.ink, fontWeight: '600', flexShrink: 1 }}>{ministry?.name || 'Sem ministério'}</Text><Icon name="chevron-down" size={16} style={{ marginLeft: 4 }} />
           </Pressable>
+          <Pressable onPress={() => openSearch()} accessibilityLabel="Buscar" style={{ marginLeft: 10, padding: 4 }}><Icon name="search-outline" size={24} /></Pressable>
           <Pressable onPress={() => setNotifOpen(true)} accessibilityLabel="Notificações" style={{ marginLeft: 10, padding: 4 }}>
             <Icon name="notifications-outline" size={24} />
             {notifs.length > 0 && <View style={{ position: 'absolute', top: 0, right: 0, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: ALERT_RED, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{notifs.length}</Text></View>}
@@ -969,6 +971,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
         )}
       </Sheet>
       <NotifSheet c={c} visible={notifOpen} onClose={() => setNotifOpen(false)} />
+      <GlobalLayer c={c} />
       <MinistrySheet c={c} visible={addMin} onClose={() => setAddMin(false)} />
     </View>
   );
