@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { addDoc, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Importar } from './Extras';
 import { ALERT_RED, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
 import { CATALOG, Member, Network, funcs, leadersOf, muid, removeMember, todayStr } from '../data';
 
 const CIVIL = ['Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Viúvo(a)'];
-const SUBS = ['members', 'networks', 'notices', 'schedules', 'unavailability', 'messages'];
+const SUBS = ['members', 'networks', 'notices', 'schedules', 'unavailability', 'messages', 'rsvp', 'private'];
 const confirmar = (msg: string) => (Platform.OS === 'web' ? window.confirm(msg) : true);
 
 async function delDocs(docs: any[]) {
@@ -66,6 +66,7 @@ function Form({ c, editing, onDone }: any) {
   useEffect(() => {
     const m: any = editing;
     setF(m ? { name: m.name || '', email: m.email || '', phone: m.phone || '', bday: m.bday ? '2000-' + m.bday : '', civil: m.civil || '', address: m.address || '', joined: m.joined || '', baptized: m.baptized || '', notes: m.notes || '', funcoes: funcs(m), networkIds: m.networkIds || [] } : blank);
+    if (m) getDoc(doc(db, 'ministries', c.ministry.id, 'private', m.id)).then((s) => { const p: any = s.exists() ? s.data() : {}; setF((x: any) => ({ ...x, civil: p.civil || x.civil, address: p.address || x.address, joined: p.joined || x.joined, baptized: p.baptized || x.baptized, notes: p.notes || x.notes })); }).catch(() => {});
     setErr(''); setOk('');
   }, [editing?.id]);
   const set = (k: string) => (v: any) => setF({ ...f, [k]: v });
@@ -78,9 +79,10 @@ function Form({ c, editing, onDone }: any) {
     if (email && c.members.some((m: Member) => m.id !== editing?.id && (m.email || '').toLowerCase() === email)) { setErr('Já existe uma pessoa cadastrada com este e-mail.'); return; }
     setBusy(true);
     try {
-      const data: any = { name: f.name.trim(), email, phone: f.phone.trim(), bday: f.bday ? f.bday.slice(5) : '', civil: f.civil, address: f.address.trim(), joined: f.joined, baptized: f.baptized, notes: f.notes.trim(), funcoes: f.funcoes, role: f.funcoes[0] || 'Membro', networkIds: f.networkIds };
-      if (editing) { await updateDoc(doc(db, 'ministries', c.ministry.id, 'members', editing.id), data); onDone(); }
-      else { await addDoc(collection(db, 'ministries', c.ministry.id, 'members'), { ...data, createdAt: serverTimestamp() }); setOk(`${data.name} foi cadastrado(a).`); setF(blank); }
+      const data: any = { name: f.name.trim(), email, phone: f.phone.trim(), bday: f.bday ? f.bday.slice(5) : '', funcoes: f.funcoes, role: f.funcoes[0] || 'Membro', networkIds: f.networkIds };
+      const priv = { civil: f.civil, address: f.address.trim(), joined: f.joined, baptized: f.baptized, notes: f.notes.trim() };
+      if (editing) { const b = writeBatch(db); b.update(doc(db, 'ministries', c.ministry.id, 'members', editing.id), { ...data, civil: deleteField(), address: deleteField(), joined: deleteField(), baptized: deleteField(), notes: deleteField() }); b.set(doc(db, 'ministries', c.ministry.id, 'private', editing.id), priv); await b.commit(); onDone(); }
+      else { const nref = doc(collection(db, 'ministries', c.ministry.id, 'members')); const b = writeBatch(db); b.set(nref, { ...data, createdAt: serverTimestamp() }); b.set(doc(db, 'ministries', c.ministry.id, 'private', nref.id), priv); await b.commit(); setOk(`${data.name} foi cadastrado(a).`); setF(blank); }
     } catch (e: any) { setErr(e.code === 'permission-denied' ? 'Sem permissão. Só administradores cadastram membros.' : e.message || 'Erro'); }
     finally { setBusy(false); }
   };
@@ -101,7 +103,7 @@ function Form({ c, editing, onDone }: any) {
       <FuncPicker value={f.funcoes} onChange={set('funcoes')} />
       {c.networks.length > 0 && (
         <View style={{ marginBottom: 8 }}>
-          <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Redes em que participa</Text>
+          <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Áreas em que participa</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {c.networks.map((n: Network) => { const on = f.networkIds.includes(n.id); return <Chip key={n.id} text={n.name} on={on} onPress={() => set('networkIds')(on ? f.networkIds.filter((x: string) => x !== n.id) : [...f.networkIds, n.id])} />; })}
           </View>
@@ -137,11 +139,67 @@ export default function Admin(c: any) {
   const flash = (s: string) => { setMsg(s); setTimeout(() => setMsg(''), 3500); };
 
   const rename = async () => { if (!name.trim()) return; await updateDoc(doc(db, 'ministries', c.ministry.id), { name: name.trim() }).then(() => flash('Nome atualizado.')).catch(() => flash('Não foi possível renomear.')); };
-  const copy = () => { try { (navigator as any).clipboard.writeText(c.ministry.id); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {} };
+  const copy = () => { try { (navigator as any).clipboard.writeText(c.ministry.inviteCode || ''); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {} };
+  const migrate = async () => {
+    if (!confirmar('Mover endereço, estado civil, batismo e observações para a área privada (só administradores e a própria pessoa leem)? É seguro repetir.')) return;
+    try {
+      const snap = await getDocs(collection(db, 'ministries', c.ministry.id, 'members'));
+      const keys = ['civil', 'address', 'joined', 'baptized', 'notes'];
+      const todo = snap.docs.filter((d: any) => keys.some((k) => (d.data() as any)[k] !== undefined));
+      for (let i = 0; i < todo.length; i += 200) {
+        const b = writeBatch(db);
+        todo.slice(i, i + 200).forEach((d: any) => {
+          const x: any = d.data(); const p: any = {};
+          keys.forEach((k) => { if (x[k] !== undefined && x[k] !== '') p[k] = x[k]; });
+          b.set(doc(db, 'ministries', c.ministry.id, 'private', d.id), p, { merge: true });
+          b.update(d.ref, { civil: deleteField(), address: deleteField(), joined: deleteField(), baptized: deleteField(), notes: deleteField() });
+        });
+        await b.commit();
+      }
+      flash(todo.length + ' cadastro(s) protegido(s).');
+    } catch { flash('Não foi possível proteger os dados. Tente de novo.'); }
+  };
+  const renewInvite = async () => {
+    if (c.ministry.inviteCode && !confirmar('Renovar o código? O código e o link atuais deixam de funcionar.')) return;
+    try {
+      const code = doc(collection(db, 'invites')).id;
+      const b = writeBatch(db);
+      if (c.ministry.inviteCode) b.delete(doc(db, 'invites', c.ministry.inviteCode));
+      b.set(doc(db, 'invites', code), { ministryId: c.ministry.id, createdBy: c.user.uid, createdAt: serverTimestamp() });
+      b.update(doc(db, 'ministries', c.ministry.id), { inviteCode: code });
+      await b.commit();
+      flash('Novo código gerado.');
+    } catch { flash('Não foi possível gerar o código.'); }
+  };
+  const revokeInvite = async () => {
+    if (!c.ministry.inviteCode || !confirmar('Revogar o convite? Ninguém mais entra com o código ou link atual.')) return;
+    try {
+      const b = writeBatch(db);
+      b.delete(doc(db, 'invites', c.ministry.inviteCode));
+      b.update(doc(db, 'ministries', c.ministry.id), { inviteCode: deleteField() });
+      await b.commit();
+      flash('Convite revogado.');
+    } catch { flash('Não foi possível revogar.'); }
+  };
+  const backup = async () => {
+    if (Platform.OS !== 'web') return;
+    try {
+      const out: any = { exportadoEm: new Date().toISOString(), ministerio: { id: c.ministry.id, nome: c.ministry.name } };
+      for (const sub of SUBS) {
+        const snap = await getDocs(collection(db, 'ministries', c.ministry.id, sub));
+        out[sub] = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+      a.download = 'backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      flash('Backup baixado. Guarde em local seguro: contém dados pessoais.');
+    } catch { flash('Não foi possível gerar o backup.'); }
+  };
   const purge = async () => { if (!confirmar('Apagar todas as escalas que já passaram?')) return; try { const n = await clearPast(c.ministry.id); flash(`${n} escala(s) antiga(s) apagada(s).`); } catch { flash('Não foi possível apagar.'); } };
   const wipeAll = async () => {
     setBusy(true);
-    try { await deleteMinistry(c.ministry.id); setDel(false); setTyped(''); c.select(null); c.go('inicio'); }
+    try { if (c.ministry.inviteCode) await deleteDoc(doc(db, 'invites', c.ministry.inviteCode)).catch(() => {}); await deleteMinistry(c.ministry.id); setDel(false); setTyped(''); c.select(null); c.go('inicio'); }
     catch (e: any) { flash(e.code === 'permission-denied' ? 'Sem permissão para apagar.' : 'Erro ao apagar o ministério.'); }
     finally { setBusy(false); }
   };
@@ -149,7 +207,7 @@ export default function Admin(c: any) {
   return (
     <View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {[['Pessoas', c.members.length, 'people-outline'], ['Com conta', withAcc, 'checkmark-circle-outline'], ['Sem conta', c.members.length - withAcc, 'person-outline'], ['Redes', c.networks.length, 'git-network-outline']].map(([l, v, ic]: any) => (
+        {[['Pessoas', c.members.length, 'people-outline'], ['Com conta', withAcc, 'checkmark-circle-outline'], ['Sem conta', c.members.length - withAcc, 'person-outline'], ['Áreas', c.networks.length, 'git-network-outline']].map(([l, v, ic]: any) => (
           <View key={l} style={{ flexGrow: 1, flexBasis: 120, marginRight: 10, marginBottom: 10, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, borderRadius: 16, padding: 12, flexDirection: 'row', alignItems: 'center' }}>
             <Icon name={ic} color={t.ac} size={22} style={{ marginRight: 10 }} />
             <View><Text style={{ color: t.ink, fontSize: 20, fontWeight: '800' }}>{v}</Text><Text style={{ color: t.mut, fontSize: 12 }}>{l}</Text></View>
@@ -210,15 +268,17 @@ export default function Admin(c: any) {
             <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800', marginBottom: 10 }}>Dados do ministério</Text>
             <TextField label="Nome" value={name} onChangeText={setName} autoCapitalize="words" />
             <Btn icon="save-outline" title="Salvar nome" onPress={rename} />
-            <Text style={{ color: t.mut, marginTop: 14, fontSize: 13 }}>Código de convite:</Text>
-            <Text selectable style={{ color: t.ac, fontWeight: '700', marginVertical: 4 }}>{c.ministry.id}</Text>
+            <Text style={{ color: t.mut, marginTop: 14, fontSize: 13 }}>Código de convite (renovável; o link também usa este código):</Text>
+            <Text selectable style={{ color: t.ac, fontWeight: '700', marginVertical: 4 }}>{c.ministry.inviteCode || 'ainda não gerado'}</Text>
             {Platform.OS === 'web' && <Btn small kind="ghost" icon="copy-outline" title={copied ? 'Copiado ✓' : 'Copiar código'} onPress={copy} />}
+            <Btn small icon="refresh-outline" title={c.ministry.inviteCode ? 'Renovar código' : 'Gerar código'} onPress={renewInvite} />
+            {!!c.ministry.inviteCode && <Btn small kind="danger" icon="close-circle-outline" title="Revogar" onPress={revokeInvite} />}
           </Card>
           <Card>
             <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800', marginBottom: 6 }}>Manutenção</Text>
             <Text style={{ color: t.mut, fontSize: 13 }}>Apague escalas de datas anteriores a hoje para deixar o app mais leve.</Text>
             <Btn kind="ghost" icon="trash-bin-outline" title="Limpar escalas antigas" onPress={purge} />
-            <Btn kind="ghost" icon="git-network-outline" title="Gerenciar redes" onPress={() => c.go('redes')} />
+            <Btn kind="ghost" icon="git-network-outline" title="Gerenciar áreas" onPress={() => c.go('redes')} />
           </Card>
           <Card style={{ borderColor: ALERT_RED, borderWidth: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}><Icon name="warning" color={ALERT_RED} /><Text style={{ color: ALERT_RED, fontSize: 18, fontWeight: '800', marginLeft: 8 }}>Zona de perigo</Text></View>

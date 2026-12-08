@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ALERT_RED, AlertModal, Btn, Chip, DateField, Icon, Pill, Sheet, TextField, useT } from '../ui';
+import { ALERT_RED, AlertModal, Btn, Chip, DateField, Icon, Sheet, TextField, useT } from '../ui';
 import { Member, Network, candidateClashes, endOf, fmtDate, funcs, todayStr } from '../data';
 import { alarm, openUrl } from '../extra';
 
-export type Slot = { id: string; label: string; text: string; memberIds: string[]; why?: string };
+export type Slot = { id: string; label: string; text: string; memberIds: string[]; roles?: Record<string, string>; why?: string };
 
 const DEF_SLOTS = ['Início do Culto', 'Oração Profética', 'Louvor', 'Momento de Oferta', 'Oração Kids', 'Oração pelo Ministrante', 'Ministração da Palavra'];
 const DEF = {
@@ -19,6 +19,24 @@ const DEF = {
 
 const sid = () => Math.random().toString(36).slice(2, 8);
 const norm = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const INSTR = ['vocal', 'violao', 'guitarra', 'baixo', 'bateria', 'teclado', 'percuss', 'sopro', 'regente'];
+const isBand = (label: string) => /louvor|banda|adora/.test(norm(label));
+const firstInstr = (m: Member) => funcs(m).find((f) => INSTR.some((k) => norm(f).includes(k))) || '';
+
+// Texto de um momento: "Jadney (Violão), Emerson (Baixo)".
+export function slotText(sl: Slot, members: Member[]) {
+  return sl.memberIds.map((id) => {
+    const m = members.find((x) => x.id === id);
+    if (!m) return '';
+    const r = sl.roles?.[id];
+    return r ? `${m.name} (${r})` : m.name;
+  }).filter(Boolean).join(', ');
+}
+
+// Todas as partes de uma pessoa no mesmo culto.
+export function roleLine(s: any, m: Member) {
+  return (s.slots || []).filter((x: any) => (x.memberIds || []).includes(m.id)).map((x: any) => x.label + (x.roles?.[m.id] ? ` (${x.roles[m.id]})` : '')).join(' · ');
+}
 
 // Palavras que ligam cada momento do culto às funções/cargos das pessoas.
 const KW: Record<string, string[]> = {
@@ -46,7 +64,6 @@ export function cultoText(s: any) {
   return L.join('\n');
 }
 
-// Resumo mostrado dentro do cartão da escala.
 export function CultoSummary({ s }: any) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -65,11 +82,13 @@ export function CultoSummary({ s }: any) {
   );
 }
 
-/* ---------- Sugestão automática (regras: histórico + função + rotatividade + disponibilidade) ---------- */
-function suggest(slots: Slot[], o: { c: any; date: string; busy: Set<string>; existingId?: string; redo: boolean }): Slot[] {
-  const { c, date, busy, existingId, redo } = o;
+/* ---------- Sugestão automática ---------- */
+function suggest(slots: Slot[], o: { c: any; date: string; busy: Set<string>; existingId?: string; redo: boolean; netId: string }): Slot[] {
+  const { c, date, busy, existingId, redo, netId } = o;
   const members: Member[] = c.members;
-  const past = (c.schedules as any[]).filter((s) => s.kind === 'culto' && s.id !== existingId && Array.isArray(s.slots));
+  const past0 = (c.schedules as any[]).filter((s) => s.kind === 'culto' && s.id !== existingId && Array.isArray(s.slots));
+  const sameArea = past0.filter((s) => netId && s.networkId === netId);
+  const past = sameArea.length ? sameArea : past0;
   const days = (a: string, b: string) => Math.abs(Math.round((new Date(b + 'T12:00:00').getTime() - new Date(a + 'T12:00:00').getTime()) / 864e5));
   const used = new Set<string>();
   if (!redo) slots.forEach((s) => { if (s.text.trim() || s.memberIds.length) s.memberIds.forEach((id) => used.add(id)); });
@@ -78,7 +97,10 @@ function suggest(slots: Slot[], o: { c: any; date: string; busy: Set<string>; ex
     const filled = sl.text.trim() !== '' || sl.memberIds.length > 0;
     if (filled && !redo) return sl;
     const key = norm(sl.label);
-    const hist = past.flatMap((p) => { const x = p.slots.find((y: any) => norm(y.label) === key); return x ? [{ date: p.date as string, text: (x.text || '') as string, ids: (x.memberIds || []) as string[] }] : []; });
+    const hist = past.flatMap((p) => {
+      const x = p.slots.find((y: any) => norm(y.label) === key);
+      return x ? [{ date: p.date as string, text: (x.text || '') as string, ids: (x.memberIds || []) as string[], roles: (x.roles || {}) as Record<string, string> }] : [];
+    }).sort((a, b) => b.date.localeCompare(a.date));
 
     // Momento que sempre é preenchido com o mesmo texto (ex.: Louvor = Resgate): repete.
     const textOnly = hist.filter((h) => !h.ids.length && h.text.trim());
@@ -86,27 +108,44 @@ function suggest(slots: Slot[], o: { c: any; date: string; busy: Set<string>; ex
       const freq = new Map<string, number>();
       textOnly.forEach((h) => freq.set(h.text.trim(), (freq.get(h.text.trim()) || 0) + 1));
       const best = Array.from(freq.entries()).sort((a, b) => b[1] - a[1])[0][0];
-      return { ...sl, text: best, memberIds: [], why: 'Repetido dos cultos anteriores' };
+      return { ...sl, text: best, memberIds: [], roles: {}, why: 'Repetido dos cultos anteriores' };
+    }
+
+    // Equipe (ex.: banda de louvor): repete o último culto, só com quem está livre.
+    const lastH = hist[0];
+    if (lastH && lastH.ids.length >= 2) {
+      const ok = lastH.ids.filter((id) => !busy.has(id) && members.some((m) => m.id === id));
+      if (ok.length >= 2) {
+        const roles: Record<string, string> = {};
+        ok.forEach((id) => { if (lastH.roles[id]) roles[id] = lastH.roles[id]; used.add(id); });
+        const nx: Slot = { ...sl, memberIds: ok, roles };
+        return { ...nx, text: slotText(nx, members), why: 'Mesma equipe do último culto (só quem está livre)' };
+      }
     }
 
     const kws = Object.keys(KW).filter((k) => key.includes(k)).flatMap((k) => KW[k]);
     const cands = members.map((m) => {
-      if (busy.has(m.id) || used.has(m.id)) return null;
+      if (busy.has(m.id)) return null;
       const hay = norm(m.name + ' ' + funcs(m).join(' '));
       const fm = kws.some((k) => hay.includes(k));
       const mine = hist.filter((h) => h.ids.includes(m.id));
       const count = mine.length;
       const last = mine.map((h) => h.date).sort().pop();
       if (!fm && !count) return null;
+      const dup = used.has(m.id);
       const since = last ? days(last, date) : 60;
-      const score = (fm ? 4 : 0) + (count ? 2 : 0) + Math.min(since, 56) / 14 - count * 0.15;
-      return { m, score, count, since, last };
+      const score = (fm ? 4 : 0) + (count ? 2 : 0) + Math.min(since, 56) / 14 - count * 0.15 - (dup ? 3 : 0);
+      return { m, score, count, since, last, dup };
     }).filter(Boolean) as any[];
     cands.sort((a, b) => b.score - a.score);
     const top = cands[0];
     if (!top) return { ...sl, why: 'Sem sugestão: nenhuma pessoa livre e compatível. Preencha à mão.' };
     used.add(top.m.id);
-    return { ...sl, memberIds: [top.m.id], text: top.m.name, why: top.last ? `Última vez há ${top.since} dia(s) · já fez ${top.count}×` : 'Função compatível · ainda não fez este momento' };
+    const roles: Record<string, string> = {};
+    if (isBand(sl.label) && firstInstr(top.m)) roles[top.m.id] = firstInstr(top.m);
+    const nx: Slot = { ...sl, memberIds: [top.m.id], roles };
+    const base = top.last ? `Última vez há ${top.since} dia(s) · já fez ${top.count}×` : 'Função compatível · ainda não fez este momento';
+    return { ...nx, text: slotText(nx, members), why: base + (top.dup ? ' · também em outro momento deste culto' : '') };
   });
 }
 
@@ -154,15 +193,17 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
 
   useEffect(() => {
     if (!visible) return;
-    const last = [...(c.schedules as any[])].filter((s) => s.kind === 'culto').sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
+    const cultos = [...(c.schedules as any[])].filter((s) => s.kind === 'culto').sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
     const src = edit || null;
+    const cel = nets.find((n: Network) => norm(n.name).includes('celebr'));
+    const last = cultos.find((s) => cel && s.networkId === cel.id) || cultos[0];
     const base: any[] = src?.slots || last?.slots || DEF_SLOTS.map((l) => ({ label: l }));
     setTitle(src?.title || last?.title || DEF.title);
     setDate(src?.date || todayStr()); setStart(src?.start || last?.start || '18:30'); setEnd(src?.end || '');
-    setSlots(base.map((x: any) => ({ id: sid(), label: x.label, text: src?.slots ? x.text || '' : '', memberIds: src?.slots ? x.memberIds || [] : [] })));
+    setSlots(base.map((x: any) => ({ id: sid(), label: x.label, text: src?.slots ? x.text || '' : '', memberIds: src?.slots ? x.memberIds || [] : [], roles: src?.slots ? x.roles || {} : {} })));
     setIntro(src?.intro ?? last?.intro ?? DEF.intro); setClosing(src?.closing ?? last?.closing ?? DEF.closing);
     setVerse(src?.verse ?? last?.verse ?? DEF.verse); setBless(src?.bless ?? last?.bless ?? DEF.bless);
-    setNetId(src?.networkId || last?.networkId || (nets.length === 1 ? nets[0].id : ''));
+    setNetId(src?.networkId || last?.networkId || cel?.id || (nets.length === 1 ? nets[0].id : ''));
     setPick(''); setErr(''); setNote(''); setTexts(false);
   }, [visible]);
 
@@ -173,36 +214,61 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
   const chosen = Array.from(new Set(slots.flatMap((s) => s.memberIds)));
   const live = busyAll.filter((x: any) => chosen.includes(x.memberId));
   const preview = cultoText({ title, date, start, slots, intro, closing, verse, bless });
+  const multi = chosen.map((id) => c.members.find((m: Member) => m.id === id)).filter(Boolean).filter((m: Member) => slots.filter((s) => s.memberIds.includes(m.id)).length > 1);
+  const inOther = (id: string, exceptSlot: string) => slots.some((s) => s.id !== exceptSlot && s.memberIds.includes(id));
 
   const setSlot = (id: string, patch: Partial<Slot>) => setSlots(slots.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= slots.length) return; const a = [...slots]; [a[i], a[j]] = [a[j], a[i]]; setSlots(a); };
+  const rebuild = (sl: Slot, patch: Partial<Slot>): Slot => {
+    const n = { ...sl, ...patch };
+    return { ...n, text: n.memberIds.length ? slotText(n, c.members) : n.text, why: undefined };
+  };
   const toggleMember = (sl: Slot, m: Member) => {
-    const ids = sl.memberIds.includes(m.id) ? sl.memberIds.filter((x) => x !== m.id) : [...sl.memberIds, m.id];
-    const names = ids.map((id) => c.members.find((x: Member) => x.id === id)?.name).filter(Boolean).join(', ');
-    setSlot(sl.id, { memberIds: ids, text: ids.length ? names : sl.text, why: undefined });
+    const has = sl.memberIds.includes(m.id);
+    const ids = has ? sl.memberIds.filter((x) => x !== m.id) : [...sl.memberIds, m.id];
+    const roles = { ...(sl.roles || {}) };
+    if (has) delete roles[m.id]; else if (isBand(sl.label) && firstInstr(m)) roles[m.id] = firstInstr(m);
+    setSlots(slots.map((s) => (s.id === sl.id ? rebuild(sl, { memberIds: ids, roles }) : s)));
+  };
+  const setRole = (sl: Slot, id: string, r: string) => {
+    const roles = { ...(sl.roles || {}) };
+    if (r) roles[id] = r; else delete roles[id];
+    setSlots(slots.map((s) => (s.id === sl.id ? rebuild(sl, { roles }) : s)));
   };
   const auto = (redo: boolean) => {
-    const next = suggest(slots, { c, date, busy, existingId: existing?.id, redo });
+    const next = suggest(slots, { c, date, busy, existingId: existing?.id, redo, netId });
     setSlots(next);
     const filled = next.filter((s) => s.why && !s.why.startsWith('Sem sugestão')).length;
     setNote(`${filled} momento(s) sugerido(s). Revise e ajuste antes de salvar.`);
+  };
+  // Ao escolher a área, carrega o modelo do último culto dela (só se o formulário ainda estiver vazio).
+  const pickArea = (id: string) => {
+    setNetId(id);
+    if (existing) return;
+    const pristine = slots.every((s) => !s.text.trim() && !s.memberIds.length);
+    const last = [...(c.schedules as any[])].filter((s) => s.kind === 'culto' && s.networkId === id).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
+    if (!pristine || !last) return;
+    setSlots((last.slots || []).map((x: any) => ({ id: sid(), label: x.label, text: '', memberIds: [], roles: {} })));
+    setTitle(last.title || DEF.title); setStart(last.start || start);
+    setIntro(last.intro ?? intro); setClosing(last.closing ?? closing); setVerse(last.verse ?? verse); setBless(last.bless ?? bless);
+    setNote('Modelo carregado do último culto desta área.');
   };
 
   const doSave = async () => {
     setBusyS(true); setErr('');
     try {
       const net = c.networks.find((n: Network) => n.id === netId);
-      const clean = slots.filter((s) => s.label.trim()).map((s) => ({ id: s.id, label: s.label.trim(), text: s.text.trim(), memberIds: s.memberIds }));
+      const clean = slots.filter((s) => s.label.trim()).map((s) => ({ id: s.id, label: s.label.trim(), text: s.text.trim(), memberIds: s.memberIds, roles: s.roles || {} }));
       const ids = Array.from(new Set(clean.flatMap((s) => s.memberIds)));
       await saveCulto(c, { kind: 'culto', title: title.trim(), date, start, end: endV, memberIds: ids, networkId: netId, networkName: net?.name || '', slots: clean, intro: intro.trim(), closing: closing.trim(), verse: verse.trim(), bless: bless.trim() }, existing);
       onClose();
-    } catch (x: any) { setErr(x.code === 'permission-denied' ? 'Sem permissão para esta rede.' : x.message || 'Erro ao salvar'); }
+    } catch (x: any) { setErr(x.code === 'permission-denied' ? 'Sem permissão para esta área.' : x.message || 'Erro ao salvar'); }
     finally { setBusyS(false); setAlertOpen(false); }
   };
   const save = () => {
     setErr('');
     if (!title.trim() || !valid) { setErr('Preencha o título, a data e o horário.'); return; }
-    if (nets.length && !netId) { setErr('Escolha a rede desta escala.'); return; }
+    if (nets.length && !netId) { setErr('Escolha a área desta escala.'); return; }
     if (!slots.some((s) => s.label.trim() && s.text.trim())) { setErr('Preencha ao menos um momento do culto.'); return; }
     if (live.length) { alarm(); setAlertOpen(true); return; }
     doSave();
@@ -219,8 +285,8 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
       <TextField label="Título da mensagem" value={title} onChangeText={setTitle} autoCapitalize="characters" />
       {nets.length > 0 && (
         <View style={{ marginBottom: 8 }}>
-          <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Rede</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>{nets.map((n: Network) => <Chip key={n.id} text={n.name} on={netId === n.id} onPress={() => setNetId(n.id)} />)}</View>
+          <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Área</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>{nets.map((n: Network) => <Chip key={n.id} text={n.name} on={netId === n.id} onPress={() => pickArea(n.id)} />)}</View>
         </View>
       )}
       <DateField label="Data" value={date} onChange={setDate} />
@@ -230,9 +296,9 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginVertical: 6 }}>
         <Btn icon="sparkles-outline" title="Gerar escala automática" onPress={() => auto(false)} />
         <Btn kind="ghost" icon="refresh-outline" title="Refazer tudo" onPress={() => auto(true)} />
-        <Btn kind="ghost" icon="trash-bin-outline" title="Limpar" onPress={() => { setSlots(slots.map((s) => ({ ...s, text: '', memberIds: [], why: undefined }))); setNote(''); }} />
+        <Btn kind="ghost" icon="trash-bin-outline" title="Limpar" onPress={() => { setSlots(slots.map((s) => ({ ...s, text: '', memberIds: [], roles: {}, why: undefined }))); setNote(''); }} />
       </View>
-      <Text style={{ color: t.mut, fontSize: 12, marginBottom: 8 }}>A sugestão usa o histórico dos cultos anteriores, a função de cada pessoa, a rotatividade e a disponibilidade. Só preenche o que está vazio (use “Refazer tudo” para recomeçar).</Text>
+      <Text style={{ color: t.mut, fontSize: 12, marginBottom: 8 }}>A sugestão usa o histórico dos cultos da área, a função de cada pessoa, a rotatividade e a disponibilidade. Uma pessoa pode ter mais de uma parte no mesmo culto. Só preenche o que está vazio (use “Refazer tudo” para recomeçar).</Text>
       {!!note && <Text style={{ color: t.ok, fontWeight: '700', marginBottom: 8 }}>✨ {note}</Text>}
 
       {slots.map((sl, i) => {
@@ -250,17 +316,41 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
             <TextField value={sl.text} onChangeText={(v: string) => setSlot(sl.id, { text: v, why: undefined })} placeholder="Quem participa (digite ou escolha pessoas)" autoCapitalize="words" />
             {!!sl.why && <Text style={{ color: t.mut, fontSize: 12, marginBottom: 4 }}>✨ {sl.why}</Text>}
             {bad && cl && <Text style={{ color: t.err, fontWeight: '700', fontSize: 12, marginBottom: 4 }}>⚠ Choque: {cl.items.map((x: any) => `${x.label} (${x.start}–${x.end})`).join(' | ')}</Text>}
-            <Btn small kind="ghost" icon="people-outline" title={pick === sl.id ? 'Fechar lista' : 'Escolher pessoas'} onPress={() => setPick(pick === sl.id ? '' : sl.id)} />
+            <Btn small kind="ghost" icon="people-outline" title={pick === sl.id ? 'Fechar lista' : 'Escolher pessoas e funções'} onPress={() => setPick(pick === sl.id ? '' : sl.id)} />
             {pick === sl.id && (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
-                {opts.map((m: Member) => <Chip key={m.id} text={`${m.name}${busy.has(m.id) ? ' ⚠' : ''}`} on={sl.memberIds.includes(m.id)} onPress={() => toggleMember(sl, m)} />)}
-                {opts.length === 0 && <Text style={{ color: t.mut }}>Cadastre pessoas em Administração.</Text>}
+              <View style={{ marginTop: 8 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                  {opts.map((m: Member) => <Chip key={m.id} text={`${m.name}${busy.has(m.id) ? ' ⚠' : ''}${inOther(m.id, sl.id) ? ' ↻' : ''}`} on={sl.memberIds.includes(m.id)} onPress={() => toggleMember(sl, m)} />)}
+                  {opts.length === 0 && <Text style={{ color: t.mut }}>Cadastre pessoas em Administração.</Text>}
+                </View>
+                <Text style={{ color: t.mut, fontSize: 11, marginTop: 2 }}>⚠ ocupado em outro compromisso · ↻ já está em outro momento deste culto (pode fazer mais de uma parte)</Text>
+                {sl.memberIds.map((id) => {
+                  const m = c.members.find((x: Member) => x.id === id);
+                  if (!m) return null;
+                  const cur = sl.roles?.[id] || '';
+                  return (
+                    <View key={id} style={{ marginTop: 8 }}>
+                      <Text style={{ color: t.ink, fontSize: 12, fontWeight: '700' }}>{m.name} — função neste momento</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 }}>
+                        <Chip text="Sem função" on={!cur} onPress={() => setRole(sl, id, '')} />
+                        {funcs(m).map((f) => <Chip key={f} text={f} on={cur === f} onPress={() => setRole(sl, id, f)} />)}
+                      </View>
+                    </View>
+                  );
+                })}
               </View>
             )}
           </View>
         );
       })}
-      <Btn small kind="ghost" icon="add" title="Adicionar momento" onPress={() => setSlots([...slots, { id: sid(), label: '', text: '', memberIds: [] }])} />
+      <Btn small kind="ghost" icon="add" title="Adicionar momento" onPress={() => setSlots([...slots, { id: sid(), label: '', text: '', memberIds: [], roles: {} }])} />
+
+      {multi.length > 0 && (
+        <View style={{ backgroundColor: t.chip, borderRadius: 14, padding: 10, marginTop: 12 }}>
+          <Text style={{ color: t.ink, fontWeight: '800', fontSize: 13, marginBottom: 4 }}>Pessoas com mais de uma parte</Text>
+          {multi.map((m: Member) => <Text key={m.id} style={{ color: t.ink, fontSize: 13 }}>• {m.name}: {roleLine({ slots }, m)}</Text>)}
+        </View>
+      )}
 
       <View style={{ marginTop: 12 }}>
         <Pressable onPress={() => setTexts(!texts)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>

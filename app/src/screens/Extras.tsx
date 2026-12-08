@@ -124,7 +124,7 @@ export function Indisp(c: any) {
       })}
 
       <AlertModal visible={alertOpen} title="JÁ EXISTE ESCALA NESSAS DATAS" subtitle={`${target?.name || ''} está escalado(a). Marcar indisponibilidade vai gerar choque.`}
-        items={affected.map((s: Schedule) => ({ title: s.title, lines: [`${fmtDate(s.date)} · ${s.networkName || 'Sem rede'} · ${s.start}–${s.end}`] }))}
+        items={affected.map((s: Schedule) => ({ title: s.title, lines: [`${fmtDate(s.date)} · ${s.networkName || 'Sem área'} · ${s.start}–${s.end}`] }))}
         cancelText="Cancelar" confirmText="Informar mesmo assim" onCancel={() => setAlertOpen(false)} onConfirm={doAdd} />
     </View>
   );
@@ -223,7 +223,7 @@ export function NotifSheet({ c, visible, onClose }: any) {
 
 /* ---------- Importar membros por planilha (CSV) ---------- */
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const KEYS: Record<string, string[]> = { name: ['nome', 'name', 'nome completo'], email: ['email', 'e-mail'], phone: ['telefone', 'celular', 'whatsapp', 'fone'], bday: ['nascimento', 'aniversario', 'data de nascimento'], funcoes: ['funcoes', 'funcao', 'cargo', 'cargos'], redes: ['redes', 'rede'] };
+const KEYS: Record<string, string[]> = { name: ['nome', 'name', 'nome completo'], email: ['email', 'e-mail'], phone: ['telefone', 'celular', 'whatsapp', 'fone'], bday: ['nascimento', 'aniversario', 'data de nascimento'], funcoes: ['funcoes', 'funcao', 'cargo', 'cargos'], redes: ['areas', 'area', 'redes', 'rede'] };
 
 function parseCsv(text: string): string[][] {
   const s = text.replace(/^\uFEFF/, '');
@@ -270,7 +270,7 @@ export function Importar({ c }: any) {
       if (!name || (email && (existing.has(email) || seen.has(email)))) { skip++; return; }
       if (email) seen.add(email);
       const nets = g('redes').split(/[|;]/).map((x) => norm(x)).filter(Boolean);
-      out.push({ name, email, phone: g('phone'), bday: parseBday(g('bday')), funcoes: g('funcoes').split('|').map((x) => x.trim()).filter(Boolean), networkIds: c.networks.filter((n: Network) => nets.includes(norm(n.name))).map((n: Network) => n.id) });
+      out.push({ name, email, phone: g('phone'), bday: parseBday(g('bday')), funcoes: g('funcoes').split('|').map((x) => x.trim()).filter(Boolean), networkIds: c.networks.filter((n: Network) => nets.some((x: string) => norm(n.name).includes(x) || x.includes(norm(n.name)))).map((n: Network) => n.id) });
     });
     return { recs: out, skipped: skip };
   }, [text, c.networks, c.members]);
@@ -298,7 +298,7 @@ export function Importar({ c }: any) {
   return (
     <Card>
       <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800', marginBottom: 6 }}>Importar membros por planilha</Text>
-      <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>No Excel ou Google Planilhas, salve como CSV. Colunas: nome, email, telefone, nascimento (dd/mm/aaaa), funcoes e redes (separe várias com “|”). Só o nome é obrigatório. Pessoas com e-mail já cadastrado são ignoradas.</Text>
+      <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>No Excel ou Google Planilhas, salve como CSV. Colunas: nome, email, telefone, nascimento (dd/mm/aaaa), funcoes e areas (separe várias com “|”). Só o nome é obrigatório. Pessoas com e-mail já cadastrado são ignoradas.</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         <Btn small kind="ghost" icon="download-outline" title="Baixar modelo" onPress={template} />
         {Platform.OS === 'web' && React.createElement('input', { type: 'file', accept: '.csv,text/csv,text/plain', style: { marginTop: 8 }, onChange: (e: any) => { const f = e.target.files && e.target.files[0]; if (f) f.text().then((x: string) => setText(x)); } })}

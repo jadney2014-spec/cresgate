@@ -5,10 +5,10 @@ import { db } from '../firebase';
 import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
 import { Clash, Member, Network, Schedule, bySched, candidateClashes, daysUntil, endOf, fmtDate, funcs, muid, todayStr } from '../data';
 import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, takeAction, waLink } from '../extra';
-import { CultoSheet, CultoSummary, cultoText } from './Culto';
+import { CultoSheet, CultoSummary, cultoText, roleLine } from './Culto';
 
 function NetPill({ name }: { name?: string }) {
-  return <View style={{ backgroundColor: netColor(name), borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 6 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{name || 'Sem rede'}</Text></View>;
+  return <View style={{ backgroundColor: netColor(name), borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 6 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{name || 'Sem área'}</Text></View>;
 }
 
 export async function respond(c: any, s: Schedule, m: Member, status: 'yes' | 'no' | 'pending', reason = '') {
@@ -92,7 +92,7 @@ function Swap({ c, s, member, onClose }: any) {
               <Text style={{ color: t.ink, fontWeight: '700' }}>{r.m.name}</Text>
               <Pill text={r.free ? 'Livre' : 'Ocupado'} color="#fff" bg={r.free ? t.ok : ALERT_RED} />
               {r.fn && <Pill text="mesma função" />}
-              {r.net && <Pill text="da rede" />}
+              {r.net && <Pill text="da área" />}
             </View>
             <Text style={{ color: t.mut, fontSize: 12 }}>{funcs(r.m).join(' · ') || 'Sem função'}</Text>
           </View>
@@ -163,7 +163,7 @@ export function ScheduleCard({ s, c, onEdit, onDup }: any) {
                 <Avatar name={m.name} size={30} check={st(m) === 'yes'} warn={bad.has(m.id) || st(m) === 'no'} />
                 <View>
                   <Text style={{ color: t.ink, fontSize: 13, fontWeight: '600' }}>{first(m.name)}</Text>
-                  <Text style={{ color: st(m) === 'no' ? t.err : t.mut, fontSize: 11, fontWeight: st(m) === 'no' ? '700' : '400' }}>{st(m) === 'no' ? 'Não pode' : funcs(m)[0] || 'Membro'}</Text>
+                  <Text style={{ color: st(m) === 'no' ? t.err : t.mut, fontSize: 11, fontWeight: st(m) === 'no' ? '700' : '400' }}>{st(m) === 'no' ? 'Não pode' : (s.kind === 'culto' ? roleLine(s, m) : '') || funcs(m)[0] || 'Membro'}</Text>
                 </View>
                 {manage && !past && <Pressable onPress={() => setSwapFor(m)} accessibilityLabel="Trocar pessoa" style={{ marginLeft: 4, padding: 3 }}><Icon name="swap-horizontal-outline" size={16} color={t.ac} /></Pressable>}
               </View>
@@ -213,7 +213,7 @@ export function ScheduleCard({ s, c, onEdit, onDup }: any) {
               </View>
               {l ? (
                 <View style={{ flexDirection: 'row' }}>
-                  <Btn small icon="logo-whatsapp" title="WhatsApp" onPress={() => openUrl(waLink(m.phone, inviteText(m.name, s, c.ministry.name, l)))} />
+                  <Btn small icon="logo-whatsapp" title="WhatsApp" onPress={() => openUrl(waLink(m.phone, inviteText(m.name, s, c.ministry.name, l) + (s.kind === 'culto' && roleLine(s, m) ? '\n\nSua parte: ' + roleLine(s, m) : '')))} />
                   {Platform.OS === 'web' && <Btn small kind="ghost" icon="copy-outline" title={copied === m.id ? 'Copiado ✓' : 'Link'} onPress={() => copy(m)} />}
                 </View>
               ) : <Text style={{ color: t.mut, fontSize: 12 }}>Abra Editar e salve para gerar o link.</Text>}
@@ -287,7 +287,7 @@ export function Escalas(c: any) {
         await saveOne(c, { title: title.trim(), date: dates[i], start, end: endV, memberIds: sel, networkId: netId, networkName: net?.name || '' }, i === 0 ? edit || undefined : undefined);
       }
       setOpen(false);
-    } catch (x: any) { setErr(x.code === 'permission-denied' ? 'Sem permissão para esta rede.' : x.message || 'Erro'); }
+    } catch (x: any) { setErr(x.code === 'permission-denied' ? 'Sem permissão para esta área.' : x.message || 'Erro'); }
     finally { setBusy(false); setAlertOpen(false); }
   };
 
@@ -300,7 +300,7 @@ export function Escalas(c: any) {
   const save = () => {
     setErr('');
     if (!title.trim() || !valid) { setErr('Preencha o nome, a data e o horário.'); return; }
-    if (nets.length && !netId) { setErr('Escolha a rede desta escala.'); return; }
+    if (nets.length && !netId) { setErr('Escolha a área desta escala.'); return; }
     if (!sel.length) { setErr('Escolha ao menos uma pessoa.'); return; }
     const all = dates.flatMap((d) => candidateClashes(c.schedules, c.unavs, c.members, sel, d, start, endV, edit?.id).map((x) => ({ ...x, d })));
     if (all.length) { alarm(); setConf(all); setAlertOpen(true); return; }
@@ -321,11 +321,11 @@ export function Escalas(c: any) {
       </View>
       {c.networks.length > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
-          <Chip text="Todas as redes" on={!c.netFilter} onPress={() => c.setNetFilter('')} />
+          <Chip text="Todas as áreas" on={!c.netFilter} onPress={() => c.setNetFilter('')} />
           {c.networks.map((n: Network) => <Chip key={n.id} text={n.name} on={c.netFilter === n.id} onPress={() => c.setNetFilter(n.id)} />)}
         </View>
       )}
-      {!canCreate && <Text style={{ color: t.mut, marginVertical: 8 }}>Só administradores e líderes de rede criam escalas. Você confirma sua presença nas suas.</Text>}
+      {!canCreate && <Text style={{ color: t.mut, marginVertical: 8 }}>Só administradores e líderes de área criam escalas. Você confirma sua presença nas suas.</Text>}
       <View style={{ height: 10 }} />
       {shown.length === 0 ? <Empty icon="calendar-clear-outline" text={tab === 'up' ? 'Nenhuma escala próxima.' : 'Nenhuma escala anterior.'} /> : shown.map((s: Schedule) => <ScheduleCard key={s.id} s={s} c={c} onEdit={(x: any) => (x.kind === 'culto' ? (setCultoEdit(x), setCultoOpen(true)) : openForm(x))} onDup={(x: any) => (x.kind === 'culto' ? (setCultoEdit({ ...x, id: undefined, __dup: true, date: addDays(x.date, 7) }), setCultoOpen(true)) : openForm(x, true))} />)}
 
@@ -339,7 +339,7 @@ export function Escalas(c: any) {
         <TextField label="Nome do compromisso" value={title} onChangeText={setTitle} placeholder="Ex.: Culto de Celebração" autoCapitalize="sentences" />
         {nets.length > 0 && (
           <View style={{ marginBottom: 8 }}>
-            <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Rede</Text>
+            <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Área</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>{nets.map((n) => <Chip key={n.id} text={n.name} on={netId === n.id} onPress={() => setNetId(n.id)} />)}</View>
           </View>
         )}
@@ -378,7 +378,7 @@ export function Escalas(c: any) {
                   <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
                     <Text style={{ color: t.ink, fontWeight: '600' }}>{m.name}</Text>
                     <Pill text={cl ? 'Ocupado' : 'Livre'} color="#fff" bg={cl ? ALERT_RED : t.ok} />
-                    {inNet && <Pill text="da rede" />}
+                    {inNet && <Pill text="da área" />}
                   </View>
                   <Text style={{ color: t.mut, fontSize: 12 }}>{funcs(m).join(' · ') || 'Sem função'}</Text>
                 </View>

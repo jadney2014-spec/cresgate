@@ -28,6 +28,7 @@ const MSG: Record<string, string> = {
   'auth/popup-closed-by-user': 'Login com Google cancelado.',
   'auth/operation-not-allowed': 'Este método de login não está ativado no Firebase.',
 };
+const openDoc = (p: string) => { try { window.open(p, '_blank'); } catch {} };
 const erro = (c?: string) => (c && MSG[c]) || 'Algo deu errado. Tente novamente.';
 
 type Mode = 'login' | 'cadastro' | 'reset';
@@ -78,6 +79,7 @@ export default function AuthScreen({ theme: t, isDark, onToggle }: Props) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [slide, setSlide] = useState(0);
+  const [aceito, setAceito] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setSlide((n) => (n + 1) % SLIDES.length), 6000);
@@ -101,6 +103,7 @@ export default function AuthScreen({ theme: t, isDark, onToggle }: Props) {
     if (mode === 'login') {
       await signInWithEmailAndPassword(auth, email.trim(), senha);
     } else if (mode === 'cadastro') {
+      if (!aceito) { setMsg({ ok: false, text: 'Marque a caixa de aceite dos Termos e da Política de privacidade para criar a conta.' }); return; }
       if (!nome.trim()) throw { code: 'x', message: 'nome' };
       if (senha !== senha2) { setMsg({ ok: false, text: 'As senhas não conferem.' }); return; }
       const c = await createUserWithEmailAndPassword(auth, email.trim(), senha);
@@ -157,6 +160,12 @@ export default function AuthScreen({ theme: t, isDark, onToggle }: Props) {
               <Field t={t} icon="🔒" placeholder="Senha" value={senha} onChangeText={setSenha} secure onSubmit={mode === 'login' ? submit : undefined} />
             )}
             {mode === 'cadastro' && <Field t={t} icon="🔒" placeholder="Confirmar senha" value={senha2} onChangeText={setSenha2} secure onSubmit={submit} />}
+            {mode === 'cadastro' && (
+              <Pressable onPress={() => setAceito(!aceito)} accessibilityRole="checkbox" accessibilityState={{ checked: aceito }} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ fontSize: 22, color: t.ac, marginRight: 8 }}>{aceito ? '☑' : '☐'}</Text>
+                <Text style={{ color: t.ink, fontSize: 13, flex: 1 }}>Li e aceito os <Text onPress={() => openDoc('/termos.html')} style={{ color: t.ac, fontWeight: '700' }}>Termos de Uso</Text> e a <Text onPress={() => openDoc('/privacidade.html')} style={{ color: t.ac, fontWeight: '700' }}>Política de Privacidade</Text>.</Text>
+              </Pressable>
+            )}
 
             {mode === 'login' && (
               <Pressable onPress={() => go('reset')} style={{ alignSelf: 'flex-end', marginBottom: 14 }}>
@@ -189,7 +198,7 @@ export default function AuthScreen({ theme: t, isDark, onToggle }: Props) {
             )}
 
             <Text style={{ color: t.mut, fontSize: 12, textAlign: 'center', marginTop: 18 }}>
-              Ao continuar, você concorda com os Termos de uso e a Política de privacidade.
+              Veja os <Text onPress={() => openDoc('/termos.html')} style={{ color: t.ac, fontWeight: '700' }}>Termos de Uso</Text> e a <Text onPress={() => openDoc('/privacidade.html')} style={{ color: t.ac, fontWeight: '700' }}>Política de Privacidade</Text>.
             </Text>
           </View>
         </ScrollView>

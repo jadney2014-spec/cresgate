@@ -3,8 +3,8 @@ import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, onSn
 import { useEffect, useState } from 'react';
 import { db } from './firebase';
 
-export type Ministry = { id: string; name: string; ownerId: string; memberUids: string[]; leaderUids?: string[] };
-export type Network = { id: string; name: string; leaderUids?: string[] };
+export type Ministry = { id: string; name: string; ownerId: string; memberUids: string[]; leaderUids?: string[]; inviteCode?: string };
+export type Network = { id: string; name: string; leaderUids?: string[]; inviteCode?: string };
 export type Member = { id: string; name: string; role?: string; funcoes?: string[]; networkIds?: string[]; email?: string; phone?: string; bday?: string; uid?: string; access?: string };
 export type Schedule = { id: string; title: string; date: string; start: string; end: string; memberIds: string[]; conf: Record<string, boolean>; networkId?: string; networkName?: string };
 export type Notice = { id: string; text: string; date: string };
@@ -13,14 +13,14 @@ export type Unav = { id: string; memberId: string; date: string; reason?: string
 
 export const CATALOG: { group: string; icon: string; items: string[] }[] = [
   { group: 'Ministério pastoral', icon: 'ribbon-outline', items: ['Apóstolo', 'Bispo', 'Pastor presidente', 'Pastor', 'Pastora', 'Co-pastor', 'Evangelista', 'Missionário(a)', 'Presbítero', 'Diácono', 'Diaconisa', 'Cooperador(a)', 'Auxiliar'] },
-  { group: 'Liderança de redes e grupos', icon: 'people-outline', items: ['Líder de jovens', 'Líder de adolescentes', 'Líder de casais', 'Líder de homens', 'Líder de mulheres', 'Líder de crianças (Kids)', 'Líder de terceira idade', 'Líder de célula', 'Supervisor de rede', 'Discipulador(a)'] },
+  { group: 'Liderança de áreas e grupos', icon: 'people-outline', items: ['Líder de jovens', 'Líder de adolescentes', 'Líder de casais', 'Líder de homens', 'Líder de mulheres', 'Líder de crianças (Kids)', 'Líder de terceira idade', 'Líder de célula', 'Supervisor de rede', 'Discipulador(a)'] },
   { group: 'Louvor e música', icon: 'musical-notes-outline', items: ['Ministro de louvor', 'Vocalista', 'Violão', 'Guitarra', 'Baixo', 'Bateria', 'Teclado', 'Percussão', 'Sopro', 'Regente de coral'] },
   { group: 'Técnica e mídia', icon: 'desktop-outline', items: ['Mesa de som', 'Projeção', 'Transmissão ao vivo', 'Fotografia', 'Filmagem', 'Design e redes sociais', 'Iluminação'] },
   { group: 'Recepção e acolhimento', icon: 'heart-outline', items: ['Recepção', 'Porteiro', 'Estacionamento', 'Segurança', 'Acolhimento de visitantes', 'Intercessão', 'Aconselhamento', 'Cantina'] },
   { group: 'Ensino e ministério infantil', icon: 'book-outline', items: ['Professor(a) de EBD', 'Ministério infantil', 'Berçário', 'Escola de líderes', 'Pregador(a)', 'Ministração da Palavra'] },
   { group: 'Serviço e apoio', icon: 'construct-outline', items: ['Limpeza', 'Cozinha', 'Decoração', 'Manutenção', 'Transporte', 'Tesouraria', 'Secretaria', 'Ação social', 'Missões', 'Eventos', 'Visitação', 'Batismo', 'Santa Ceia', 'Ofertório'] },
 ];
-export const SUGGESTED_NETWORKS = ['Rede de Jovens', 'Rede de Homens', 'Rede de Mulheres', 'Rede de Casais', 'Rede Kids (Crianças)', 'Rede de Adolescentes', 'Recepção', 'Louvor', 'Mídia e Som', 'Limpeza', 'Intercessão', 'Cozinha'];
+export const SUGGESTED_NETWORKS = ['Culto de Celebração', 'Culto Conectados', 'Jovens', 'Homens', 'Mulheres', 'Casais', 'Kids (Crianças)', 'Adolescentes', 'Louvor', 'Mídia e Som', 'Recepção', 'Intercessão', 'Limpeza', 'Cozinha'];
 
 export function useList<T>(build: (() => any) | null, deps: any[]): T[] {
   const [rows, setRows] = useState<T[]>([]);
@@ -51,7 +51,7 @@ export const endOf = (start: string, end?: string) => {
 /* ---------- Choques de escala ---------- */
 export type ClashItem = { label: string; date: string; start: string; end: string; scheduleId?: string; networkId?: string };
 export type Clash = { key: string; memberId: string; name: string; date: string; a: ClashItem; b: ClashItem };
-const schedItem = (s: Schedule): ClashItem => ({ label: `${s.title} · ${s.networkName || 'Sem rede'}`, date: s.date, start: s.start, end: s.end, scheduleId: s.id, networkId: s.networkId });
+const schedItem = (s: Schedule): ClashItem => ({ label: `${s.title} · ${s.networkName || 'Sem área'}`, date: s.date, start: s.start, end: s.end, scheduleId: s.id, networkId: s.networkId });
 const unavItem = (u: Unav): ClashItem => ({ label: `Indisponível${u.reason ? ' – ' + u.reason : ''}`, date: u.date, start: u.start || '00:00', end: u.end || '23:59' });
 
 export function allClashes(schedules: Schedule[], unavs: Unav[], members: Member[], from: string): Clash[] {
@@ -98,13 +98,18 @@ export async function createMinistry(user: User, name: string) {
 }
 
 export async function joinMinistry(user: User, code: string) {
-  const id = code.trim();
-  if (!id) throw new Error('Digite o código do ministério.');
+  const c = code.trim();
+  if (!c || c.includes('/')) throw new Error('Digite o código do convite.');
+  let inv: any;
+  try { inv = await getDoc(doc(db, 'invites', c)); } catch { throw new Error('Não foi possível validar o código. Tente de novo.'); }
+  if (!inv.exists()) throw new Error('Código inválido ou revogado. Peça um novo convite ao administrador.');
+  const id = inv.data().ministryId as string;
   const ref = doc(db, 'ministries', id);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) throw new Error('Código não encontrado.');
-  if ((snap.data().memberUids || []).includes(user.uid)) throw new Error('Você já participa deste ministério.');
-  await updateDoc(ref, { memberUids: arrayUnion(user.uid) });
+  try { await updateDoc(ref, { memberUids: arrayUnion(user.uid), joinCode: c }); }
+  catch (e: any) {
+    if (e?.code === 'permission-denied') throw new Error('Não foi possível entrar. Se você já participa deste ministério, ele já está na sua lista; senão, peça um novo convite.');
+    throw e;
+  }
   const col = collection(db, 'ministries', id, 'members');
   const found = await getDocs(query(col, where('email', '==', emailOf(user))));
   const free = found.docs.find((d) => !d.data().uid);

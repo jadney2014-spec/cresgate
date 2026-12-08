@@ -93,9 +93,9 @@ function Checklist({ c }: any) {
   const t = useT();
   const [hide, setHide] = useState(readFlag('hide-checklist'));
   const steps = [
-    { ok: c.networks.length > 0, label: 'Criar as redes da igreja', sub: 'Jovens, Homens, Mulheres, Recepção...', icon: 'git-network-outline', go: () => c.go('redes') },
+    { ok: c.networks.length > 0, label: 'Criar as áreas da igreja', sub: 'Jovens, Mulheres, Culto de Celebração, Recepção...', icon: 'git-network-outline', go: () => c.go('redes') },
     { ok: c.members.length > 1, label: 'Cadastrar as pessoas', sub: 'Uma a uma ou por planilha', icon: 'person-add-outline', go: () => c.go('admin') },
-    { ok: c.networks.some((n: Network) => (n.leaderUids || []).length > 0), label: 'Definir o líder de cada rede', sub: 'Eles criam as escalas da própria rede', icon: 'ribbon-outline', go: () => c.go('redes') },
+    { ok: c.networks.some((n: Network) => (n.leaderUids || []).length > 0), label: 'Definir o líder de cada área', sub: 'Eles criam as escalas da própria área', icon: 'ribbon-outline', go: () => c.go('redes') },
     { ok: c.schedules.length > 0, label: 'Criar a primeira escala', sub: 'Manual ou com a escala do culto', icon: 'calendar-outline', go: () => { setAction('nova'); c.go('escalas'); } },
     { ok: readFlag('invited'), label: 'Convidar a equipe por link', sub: 'Pelo WhatsApp, em um toque', icon: 'share-social-outline', go: () => emit('invite') },
   ];
@@ -203,8 +203,8 @@ export function HomeV2(c: any) {
             {mine.length === 0 ? <Empty icon="calendar-clear-outline" text="Você não está em nenhuma escala próxima." /> : mine.slice(0, 3).map((s) => <ScheduleCard key={s.id} s={s} c={c} />)}
           </Section>
 
-          <Section icon="git-network-outline" title="Redes" count={c.networks.length} link="Ver todas" onLink={() => c.go('redes')}>
-            {c.networks.length === 0 ? <Text style={{ color: t.mut }}>Nenhuma rede criada ainda.</Text> : (
+          <Section icon="git-network-outline" title="Áreas" count={c.networks.length} link="Ver todas" onLink={() => c.go('redes')}>
+            {c.networks.length === 0 ? <Text style={{ color: t.mut }}>Nenhuma área criada ainda.</Text> : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                 {c.networks.map((n: Network) => (
                   <Pressable key={n.id} onPress={() => c.go('redes')} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.card, borderWidth: 1, borderColor: t.line, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 12, marginRight: 8, marginBottom: 8 }}>
@@ -234,7 +234,7 @@ export function HomeV2(c: any) {
 }
 
 /* ---------- Detalhe de uma rede ---------- */
-function RedeSheet({ c, net, onClose }: any) {
+export function RedeSheet({ c, net, onClose }: any) {
   const t = useT();
   const [q, setQ] = useState('');
   const [name, setName] = useState(net.name);
@@ -250,20 +250,20 @@ function RedeSheet({ c, net, onClose }: any) {
   return (
     <Sheet visible title={net.name} onClose={onClose}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
-        <Btn small icon="add" title="Nova escala nesta rede" onPress={() => { c.setNetFilter(net.id); setAction('nova'); c.go('escalas'); onClose(); }} />
+        <Btn small icon="add" title="Nova escala nesta área" onPress={() => { c.setNetFilter(net.id); setAction('nova'); c.go('escalas'); onClose(); }} />
         <Btn small kind="ghost" icon="calendar-outline" title="Ver escalas" onPress={() => { c.setNetFilter(net.id); c.go('escalas'); onClose(); }} />
       </View>
 
       <Text style={{ color: t.ink, fontWeight: '800', marginTop: 8, marginBottom: 6 }}>Próximas escalas ({upc.length})</Text>
       {upc.length === 0 ? <Text style={{ color: t.mut }}>Nenhuma escala próxima.</Text> : upc.slice(0, 4).map((s) => <Text key={s.id} style={{ color: t.ink, fontSize: 13, marginBottom: 2 }}>• {s.title} — {fmtDate(s.date)} · {s.start}</Text>)}
 
-      <Text style={{ color: t.ink, fontWeight: '800', marginTop: 14, marginBottom: 6 }}>Líderes da rede</Text>
+      <Text style={{ color: t.ink, fontWeight: '800', marginTop: 14, marginBottom: 6 }}>Líderes da área</Text>
       {c.isAdmin ? (
         withAcc.length === 0 ? <Text style={{ color: t.mut }}>Ninguém com conta ainda.</Text> : <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>{withAcc.map((m: Member) => <Chip key={m.id} text={m.name} on={(net.leaderUids || []).includes(muid(m))} onPress={() => toggleLeader(muid(m))} />)}</View>
       ) : <Text style={{ color: t.mut }}>{withAcc.filter((m: Member) => (net.leaderUids || []).includes(muid(m))).map((m: Member) => m.name).join(', ') || 'Não definido'}</Text>}
-      {c.isAdmin && <Text style={{ color: t.mut, fontSize: 12 }}>Líderes criam e editam as escalas desta rede.</Text>}
+      {c.isAdmin && <Text style={{ color: t.mut, fontSize: 12 }}>Líderes criam e editam as escalas desta área.</Text>}
 
-      <Text style={{ color: t.ink, fontWeight: '800', marginTop: 14, marginBottom: 6 }}>Pessoas da rede ({c.members.filter(inNet).length})</Text>
+      <Text style={{ color: t.ink, fontWeight: '800', marginTop: 14, marginBottom: 6 }}>Pessoas da área ({c.members.filter(inNet).length})</Text>
       <TextField value={q} onChangeText={setQ} placeholder="Buscar pessoa ou função" />
       {list.map((m: Member) => (
         <Pressable key={m.id} disabled={!c.isAdmin} onPress={() => toggle(m)} style={{ flexDirection: 'row', alignItems: 'center', padding: 6, borderRadius: 12, backgroundColor: inNet(m) ? t.chip : 'transparent', marginBottom: 2 }}>
@@ -275,10 +275,10 @@ function RedeSheet({ c, net, onClose }: any) {
 
       {c.isAdmin && (
         <View style={{ marginTop: 16 }}>
-          <TextField label="Nome da rede" value={name} onChangeText={setName} autoCapitalize="words" />
+          <TextField label="Nome da área" value={name} onChangeText={setName} autoCapitalize="words" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             <Btn small icon="save-outline" title="Salvar nome" onPress={() => { if (name.trim()) saveNetwork(mid, { name, leaderUids: net.leaderUids || [] }, net.id).then(() => toast('Nome atualizado.')).catch(() => toast('Não foi possível salvar.')); }} />
-            <Btn small kind="danger" icon="trash-outline" title="Excluir rede" onPress={() => { if (confirmar(`Excluir a rede “${net.name}”? As escalas já criadas continuam existindo.`)) deleteNetwork(mid, net.id).then(() => { toast('Rede excluída.'); onClose(); }).catch(() => toast('Não foi possível excluir.')); }} />
+            <Btn small kind="danger" icon="trash-outline" title="Excluir área" onPress={() => { if (confirmar(`Excluir a área “${net.name}”? As escalas já criadas continuam existindo.`)) deleteNetwork(mid, net.id).then(() => { toast('Área excluída.'); onClose(); }).catch(() => toast('Não foi possível excluir.')); }} />
           </View>
         </View>
       )}
@@ -294,27 +294,27 @@ export function RedesV2(c: any) {
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   const today = todayStr();
-  const free = SUGGESTED_NETWORKS.filter((n) => !c.networks.some((x: Network) => norm(x.name) === norm(n)));
+  const free = SUGGESTED_NETWORKS.filter((n) => !c.networks.some((x: Network) => norm(x.name).includes(norm(n)) || norm(n).includes(norm(x.name))));
   const semRede = c.members.filter((m: Member) => !(m.networkIds || []).length);
   const net: Network | undefined = c.networks.find((n: Network) => n.id === openId);
   const create = async () => {
-    if (!name.trim()) { setErr('Digite o nome da rede.'); return; }
-    try { await saveNetwork(c.ministry.id, { name, leaderUids: [] }); setAdding(false); setName(''); toast('Rede criada.'); }
-    catch (e: any) { setErr(e.code === 'permission-denied' ? 'Só administradores criam redes.' : 'Não foi possível criar.'); }
+    if (!name.trim()) { setErr('Digite o nome da área.'); return; }
+    try { await saveNetwork(c.ministry.id, { name, leaderUids: [] }); setAdding(false); setName(''); toast('Área criada.'); }
+    catch (e: any) { setErr(e.code === 'permission-denied' ? 'Só administradores criam áreas.' : 'Não foi possível criar.'); }
   };
   return (
     <View>
       {c.isAdmin && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          <Btn icon="add" title="Nova rede" onPress={() => { setErr(''); setAdding(true); }} />
-          {free.length > 0 && <Btn kind="ghost" icon="sparkles-outline" title="Criar redes sugeridas" onPress={() => { if (confirmar(`Criar ${free.length} redes sugeridas?\n\n${free.join(', ')}`)) createSuggestedNetworks(c.ministry.id, free).then(() => toast('Redes criadas.')).catch(() => toast('Não foi possível criar.')); }} />}
+          <Btn icon="add" title="Nova área" onPress={() => { setErr(''); setAdding(true); }} />
+          {free.length > 0 && <Btn kind="ghost" icon="sparkles-outline" title="Criar áreas sugeridas" onPress={() => { if (confirmar(`Criar ${free.length} áreas sugeridas?\n\n${free.join(', ')}`)) createSuggestedNetworks(c.ministry.id, free).then(() => toast('Áreas criadas.')).catch(() => toast('Não foi possível criar.')); }} />}
         </View>
       )}
-      <Text style={{ color: t.mut, marginVertical: 8, fontSize: 13 }}>Toque em uma rede para ver as pessoas, escolher os líderes e criar escalas dela. O app avisa quando alguém é escalado em duas redes ao mesmo tempo.</Text>
+      <Text style={{ color: t.mut, marginVertical: 8, fontSize: 13 }}>Toque em uma área para ver as pessoas, escolher os líderes e criar escalas dela. O app avisa quando alguém é escalado em dois lugares ao mesmo tempo.</Text>
       {c.networks.length > 0 && semRede.length > 0 && (
-        <Card style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="information-circle-outline" size={20} color={t.ac} style={{ marginRight: 8 }} /><Text style={{ color: t.ink, flex: 1, fontSize: 13 }}>{semRede.length} pessoa(s) ainda não estão em nenhuma rede.</Text></Card>
+        <Card style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="information-circle-outline" size={20} color={t.ac} style={{ marginRight: 8 }} /><Text style={{ color: t.ink, flex: 1, fontSize: 13 }}>{semRede.length} pessoa(s) ainda não estão em nenhuma área.</Text></Card>
       )}
-      {c.networks.length === 0 ? <Empty icon="git-network-outline" text="Nenhuma rede criada. Use “Criar redes sugeridas” para começar." /> : (
+      {c.networks.length === 0 ? <Empty icon="git-network-outline" text="Nenhuma área criada. Use “Criar áreas sugeridas” para começar." /> : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {c.networks.map((n: Network) => {
             const people = c.members.filter((m: Member) => (m.networkIds || []).includes(n.id));
@@ -336,7 +336,7 @@ export function RedesV2(c: any) {
                     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 34, marginBottom: 8 }}>
                       {people.slice(0, 6).map((m: Member) => <Avatar key={m.id} name={m.name} size={30} />)}
                       {people.length > 6 && <Text style={{ color: t.mut, fontSize: 12 }}>+{people.length - 6}</Text>}
-                      {people.length === 0 && <Text style={{ color: t.mut, fontSize: 12 }}>Ninguém na rede ainda</Text>}
+                      {people.length === 0 && <Text style={{ color: t.mut, fontSize: 12 }}>Ninguém na área ainda</Text>}
                     </View>
                     <Text style={{ color: t.mut, fontSize: 12 }}>Líder(es): {leads.length ? leads.map((m: Member) => m.name).join(', ') : 'não definido'}</Text>
                     <Text style={{ color: t.ink, fontSize: 12, marginTop: 4 }}>{upc[0] ? `Próxima: ${upc[0].title} · ${fmtDate(upc[0].date)} ${upc[0].start}` : 'Sem escalas próximas'}</Text>
@@ -348,11 +348,11 @@ export function RedesV2(c: any) {
         </View>
       )}
       {!!net && <RedeSheet c={c} net={net} onClose={() => setOpenId('')} />}
-      <Sheet visible={adding} title="Nova rede" onClose={() => setAdding(false)}>
-        <TextField label="Nome da rede" value={name} onChangeText={setName} placeholder="Ex.: Rede de Jovens" autoCapitalize="words" />
+      <Sheet visible={adding} title="Nova área" onClose={() => setAdding(false)}>
+        <TextField label="Nome da área" value={name} onChangeText={setName} placeholder="Ex.: Rede de Jovens" autoCapitalize="words" />
         {free.length > 0 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>{free.map((n) => <Chip key={n} text={n} onPress={() => setName(n)} />)}</View>}
         {!!err && <Text style={{ color: t.err, marginBottom: 8 }}>{err}</Text>}
-        <View style={{ flexDirection: 'row' }}><Btn title="Criar rede" onPress={create} /><Btn kind="ghost" title="Cancelar" onPress={() => setAdding(false)} /></View>
+        <View style={{ flexDirection: 'row' }}><Btn title="Criar área" onPress={create} /><Btn kind="ghost" title="Cancelar" onPress={() => setAdding(false)} /></View>
       </Sheet>
     </View>
   );
@@ -429,7 +429,7 @@ export function Relatorios(c: any) {
       )}
 
       {byNet.length > 0 && (
-        <Section icon="git-network-outline" title="Escalas por rede">
+        <Section icon="git-network-outline" title="Escalas por área">
           {byNet.map((x: any) => (
             <View key={x.n.id} style={{ marginBottom: 8 }}>
               <View style={{ flexDirection: 'row' }}><Text style={{ color: t.ink, fontWeight: '600', flex: 1 }}>{x.n.name}</Text><Text style={{ color: t.mut }}>{x.k}</Text></View>
@@ -497,7 +497,7 @@ export function GlobalLayer({ c }: any) {
   const none = !!n && !people.length && !scheds.length && !nets.length && !nots.length;
   const close = (fn: () => void) => () => { setSearch(false); fn(); };
 
-  const link = c.ministry ? inviteLink(c.ministry.id) : '';
+  const link = c.ministry?.inviteCode ? inviteLink(c.ministry.inviteCode) : '';
   const wa = c.ministry ? `Olá! 🙏 Você foi convidado(a) para o ministério *${c.ministry.name}*.\n\nAbra o link, crie sua conta (ou entre) e pronto:\n${link}` : '';
   const copy = (what: string, text: string) => { try { (navigator as any).clipboard.writeText(text); setCopied(what); setFlag('invited'); setTimeout(() => setCopied(''), 1800); } catch {} };
 
@@ -508,7 +508,7 @@ export function GlobalLayer({ c }: any) {
     c.isAdmin && ['megaphone-outline', 'Novo aviso', 'Publicar para todos', () => c.go('avisos')],
     ['ban-outline', 'Indisponibilidade', 'Informar dias em que não posso servir', () => c.go('indisp')],
     c.isAdmin && ['share-social-outline', 'Convidar por link', 'Enviar o link do ministério', () => setInvite(true)],
-    ['search-outline', 'Buscar', 'Pessoas, escalas, redes e avisos', () => { setQ(''); setSearch(true); }],
+    ['search-outline', 'Buscar', 'Pessoas, escalas, áreas e avisos', () => { setQ(''); setSearch(true); }],
   ] as any[]).filter(Boolean);
 
   const Row = ({ icon, title, sub, onPress }: any) => (
@@ -537,14 +537,14 @@ export function GlobalLayer({ c }: any) {
       </Sheet>
 
       <Sheet visible={search} title="Buscar" onClose={() => setSearch(false)}>
-        <TextField value={q} onChangeText={setQ} placeholder="Nome, escala, rede ou aviso" autoFocus autoCapitalize="none" />
+        <TextField value={q} onChangeText={setQ} placeholder="Nome, escala, área ou aviso" autoFocus autoCapitalize="none" />
         {!n && <Text style={{ color: t.mut, fontSize: 13 }}>Dica: use Ctrl + K em qualquer tela para abrir a busca.</Text>}
         {none && <Text style={{ color: t.mut }}>Nada encontrado para “{q}”.</Text>}
         {people.length > 0 && <Text style={{ color: t.mut, fontWeight: '700', fontSize: 12, marginVertical: 6 }}>PESSOAS</Text>}
         {people.map((m: Member) => <Row key={m.id} icon="person-outline" title={m.name} sub={funcs(m).join(' · ') || m.email} onPress={close(() => c.openProfile(m.id))} />)}
         {scheds.length > 0 && <Text style={{ color: t.mut, fontWeight: '700', fontSize: 12, marginVertical: 6 }}>ESCALAS</Text>}
         {scheds.map((s: Schedule) => <Row key={s.id} icon="calendar-outline" title={s.title} sub={`${fmtDate(s.date)} · ${s.start}${s.networkName ? ' · ' + s.networkName : ''}`} onPress={close(() => { c.setNetFilter(''); c.go('escalas'); })} />)}
-        {nets.length > 0 && <Text style={{ color: t.mut, fontWeight: '700', fontSize: 12, marginVertical: 6 }}>REDES</Text>}
+        {nets.length > 0 && <Text style={{ color: t.mut, fontWeight: '700', fontSize: 12, marginVertical: 6 }}>ÁREAS</Text>}
         {nets.map((x: Network) => <Row key={x.id} icon="git-network-outline" title={x.name} onPress={close(() => c.go('redes'))} />)}
         {nots.length > 0 && <Text style={{ color: t.mut, fontWeight: '700', fontSize: 12, marginVertical: 6 }}>AVISOS</Text>}
         {nots.map((x: Notice) => <Row key={x.id} icon="megaphone-outline" title={x.text} onPress={close(() => c.go('avisos'))} />)}
@@ -554,11 +554,11 @@ export function GlobalLayer({ c }: any) {
         {c.isAdmin ? (
           <View>
             <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>Mande este link. A pessoa abre, cria a conta (ou entra) e já cai no ministério “{c.ministry?.name}”. Se você cadastrou o e-mail dela antes, ela é ligada ao cadastro automaticamente.</Text>
-            <View style={{ backgroundColor: t.chip, borderRadius: 14, padding: 12 }}><Text selectable style={{ color: t.ac, fontWeight: '700' }}>{link}</Text></View>
+            <View style={{ backgroundColor: t.chip, borderRadius: 14, padding: 12 }}><Text selectable style={{ color: t.ac, fontWeight: '700' }}>{link || 'Nenhum código ativo. Gere um em Administração > Ministério.'}</Text></View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 }}>
-              <Btn icon="logo-whatsapp" title="Enviar no WhatsApp" onPress={() => { setFlag('invited'); openUrl('https://wa.me/?text=' + encodeURIComponent(wa)); }} />
+              <Btn icon="logo-whatsapp" title="Enviar no WhatsApp" onPress={() => { if (!link) return; setFlag('invited'); openUrl('https://wa.me/?text=' + encodeURIComponent(wa)); }} />
               {Platform.OS === 'web' && <Btn kind="ghost" icon="copy-outline" title={copied === 'l' ? 'Copiado ✓' : 'Copiar link'} onPress={() => copy('l', link)} />}
-              {Platform.OS === 'web' && <Btn kind="ghost" icon="key-outline" title={copied === 'c' ? 'Copiado ✓' : 'Copiar só o código'} onPress={() => copy('c', c.ministry.id)} />}
+              {Platform.OS === 'web' && <Btn kind="ghost" icon="key-outline" title={copied === 'c' ? 'Copiado ✓' : 'Copiar só o código'} onPress={() => copy('c', c.ministry.inviteCode || '')} />}
             </View>
             <Text style={{ color: t.mut, fontSize: 12, marginTop: 10 }}>Atenção: quem tiver o link entra como membro. Envie só para quem faz parte da igreja.</Text>
           </View>

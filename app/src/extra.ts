@@ -5,7 +5,7 @@ export type Notif = { key: string; kind: 'new' | 'state'; icon: string; title: s
 
 export const first = (s?: string) => (s || '').split(' ')[0];
 const hue = (s: string) => { let h = 0; for (const ch of s || 'x') h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
-export const netColor = (name?: string) => `hsl(${hue(name || 'sem rede')}, 55%, 42%)`;
+export const netColor = (name?: string) => netTheme(name).color;
 export const confirmar = (msg: string) => (Platform.OS === 'web' ? window.confirm(msg) : true);
 export const openUrl = (u: string) => Linking.openURL(u).catch(() => {});
 
@@ -165,3 +165,36 @@ export const toast = (msg: string) => { if (Platform.OS === 'web') window.dispat
 export const readFlag = (k: string) => { try { return localStorage.getItem('cresgate-' + k) === '1'; } catch { return false; } };
 export const setFlag = (k: string, v = true) => { try { if (v) localStorage.setItem('cresgate-' + k, '1'); else localStorage.removeItem('cresgate-' + k); } catch {} };
 export const inviteLink = (mid: string) => `${origin()}/?join=${mid}`;
+/* ---------- Padrao visual das redes (cor, icone e ordem fixos) ---------- */
+const nn = (s?: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const NET_STYLE: [string, string, string][] = [
+  ['celebr', '#CA8A04', 'sunny-outline'],
+  ['conectad', '#65A30D', 'link-outline'],
+  ['joven', '#7C3AED', 'flame-outline'],
+  ['homen', '#1D4ED8', 'man-outline'],
+  ['mulher', '#DB2777', 'woman-outline'],
+  ['casai', '#E11D48', 'heart-outline'],
+  ['casal', '#E11D48', 'heart-outline'],
+  ['adolesc', '#0284C7', 'rocket-outline'],
+  ['kids', '#D97706', 'happy-outline'],
+  ['crianc', '#D97706', 'happy-outline'],
+  ['louvor', '#4F46E5', 'musical-notes-outline'],
+  ['midia', '#059669', 'videocam-outline'],
+  ['recep', '#0D9488', 'hand-left-outline'],
+  ['interces', '#A21CAF', 'hand-right-outline'],
+  ['limpeza', '#0891B2', 'sparkles-outline'],
+  ['cozinha', '#C2410C', 'restaurant-outline'],
+];
+const NET_FALL = ['#475569', '#7C2D12', '#166534', '#86198F', '#0F766E', '#9A3412'];
+export function netTheme(name?: string) {
+  const n = nn(name);
+  const f = NET_STYLE.find(([k]) => n.includes(k));
+  if (f) return { color: f[1], icon: f[2] };
+  return { color: name ? NET_FALL[hue(name) % NET_FALL.length] : '#64748B', icon: 'git-network-outline' };
+}
+export const netIcon = (name?: string) => netTheme(name).icon;
+const NET_ORDER = ['celebr', 'conectad', 'joven', 'homen', 'mulher', 'casai', 'casal', 'adolesc', 'kids', 'crianc', 'louvor', 'midia', 'recep', 'interces', 'limpeza', 'cozinha'];
+export function sortNets<T extends { name: string }>(list: T[]): T[] {
+  const idx = (x: T) => { const i = NET_ORDER.findIndex((k) => nn(x.name).includes(k)); return i < 0 ? 99 : i; };
+  return [...list].sort((a, b) => idx(a) - idx(b) || a.name.localeCompare(b.name));
+}
