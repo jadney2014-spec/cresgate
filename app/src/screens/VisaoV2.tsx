@@ -114,7 +114,7 @@ export function VisaoV2(c: any) {
     const fnTotal = uni.reduce((a, m) => a + funcs(m).length, 0);
     const pc = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
     return { scheds, pairs, uni, escalados, yes, no, pend, past, faltas, unavs, clashes, count, fnTotal, pc };
-  }, [c.members, c.schedules, c.unavs, c.rsvps, netId, memId, from, to]);
+  }, [c.members, c.schedules, c.unavs, c.rsvps, c.networks, c.rules, netId, memId, from, to]);
 
   const close = () => setOpen('');
   const go = (route: string, nid = '') => { close(); c.setNetFilter(nid); c.go(route); };

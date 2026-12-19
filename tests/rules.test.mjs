@@ -138,3 +138,63 @@ test('mensagens: nao se passa por outra pessoa', async () => {
   await assertSucceeds(addDoc(col, { uid: 'membro', name: 'Membro', text: 'oi' }));
   await assertFails(addDoc(col, { uid: 'admin', name: 'Admin', text: 'oi' }));
 });
+test('settings: membro le, so administrador grava', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), M + '/settings/rules'), { maxMonth: 4 }); });
+  await assertSucceeds(getDoc(doc(as('membro'), M + '/settings/rules')));
+  await assertFails(setDoc(doc(as('membro'), M + '/settings/rules'), { maxMonth: 99 }));
+  await assertSucceeds(setDoc(doc(as('admin'), M + '/settings/rules'), { maxMonth: 6 }));
+  await assertFails(getDoc(doc(as('estranho'), M + '/settings/rules')));
+});
+test('adminSettings: so administrador le e grava', async () => {
+  await assertFails(getDoc(doc(as('membro'), M + '/adminSettings/registration')));
+  await assertSucceeds(setDoc(doc(as('admin'), M + '/adminSettings/registration'), { code: 'x' }));
+  await assertSucceeds(getDoc(doc(as('admin'), M + '/adminSettings/registration')));
+});
+import { Timestamp, serverTimestamp } from 'firebase/firestore';
+
+test('cadastro por link: so envia com link ativo, valido e do mesmo ministerio', async () => {
+  const dia = 864e5;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'registrationLinks/lk1'), { ministryId: 'm1', ministryName: 'Igreja Teste', active: true, expiresAt: Timestamp.fromMillis(Date.now() + dia) });
+    await setDoc(doc(db, 'registrationLinks/velho'), { ministryId: 'm1', active: true, expiresAt: Timestamp.fromMillis(Date.now() - dia) });
+    await setDoc(doc(db, 'registrationLinks/off'), { ministryId: 'm1', active: false, expiresAt: Timestamp.fromMillis(Date.now() + dia) });
+    await setDoc(doc(db, 'registrationLinks/outro'), { ministryId: 'm2', active: true, expiresAt: Timestamp.fromMillis(Date.now() + dia) });
+  });
+  const ok = (code, extra = {}) => ({ linkCode: code, name: 'Maria Silva', birth: '1990-05-20', phone: '61999990000', address: 'Rua das Flores 10, Brasilia', consent: true, createdAt: serverTimestamp(), ...extra });
+  const col = collection(anon(), M + '/applications');
+  await assertSucceeds(addDoc(col, ok('lk1')));
+  await assertSucceeds(addDoc(col, ok('lk1', { email: 'maria@teste.com', civil: 'Solteiro(a)', networkIds: ['n1'] })));
+  await assertFails(addDoc(col, ok('velho')));
+  await assertFails(addDoc(col, ok('off')));
+  await assertFails(addDoc(col, ok('outro')));
+  await assertFails(addDoc(col, ok('naoexiste')));
+  await assertFails(addDoc(col, ok('lk1', { consent: false })));
+  await assertFails(addDoc(col, ok('lk1', { role: 'admin' })));
+  await assertFails(addDoc(col, ok('lk1', { name: 'Al' })));
+  await assertFails(addDoc(col, ok('lk1', { birth: '20/05/1990' })));
+  await assertFails(addDoc(col, ok('lk1', { address: 'curto' })));
+  await assertFails(addDoc(col, ok('lk1', { notes: 'x'.repeat(600) })));
+  await assertFails(addDoc(col, ok('lk1', { createdAt: Timestamp.fromMillis(1) })));
+  const sem = ok('lk1'); delete sem.phone;
+  await assertFails(addDoc(col, sem));
+});
+
+test('cadastro por link: so administrador le e apaga solicitacoes; link se le so com o codigo', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, M + '/applications/a1'), { linkCode: 'lk1', name: 'Maria Silva', birth: '1990-05-20', phone: '61999990000', address: 'Rua das Flores 10', consent: true });
+    await setDoc(doc(db, 'registrationLinks/lk1'), { ministryId: 'm1', active: true, expiresAt: Timestamp.fromMillis(Date.now() + 864e5) });
+  });
+  await assertFails(getDoc(doc(anon(), M + '/applications/a1')));
+  await assertFails(getDoc(doc(as('membro'), M + '/applications/a1')));
+  await assertFails(getDocs(collection(as('membro'), M + '/applications')));
+  await assertSucceeds(getDoc(doc(as('admin'), M + '/applications/a1')));
+  await assertFails(deleteDoc(doc(as('membro'), M + '/applications/a1')));
+  await assertSucceeds(deleteDoc(doc(as('admin'), M + '/applications/a1')));
+  await assertSucceeds(getDoc(doc(anon(), 'registrationLinks/lk1')));
+  await assertFails(getDocs(collection(anon(), 'registrationLinks')));
+  await assertFails(setDoc(doc(as('membro'), 'registrationLinks/novo'), { ministryId: 'm1', active: true }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'registrationLinks/novo'), { ministryId: 'm1', active: true, expiresAt: Timestamp.fromMillis(Date.now() + 864e5) }));
+  await assertFails(setDoc(doc(as('admin'), 'registrationLinks/invasor'), { ministryId: 'm2', active: true }));
+});

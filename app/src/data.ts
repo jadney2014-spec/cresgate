@@ -48,44 +48,102 @@ export const endOf = (start: string, end?: string) => {
   return h >= 24 ? '23:59' : `${pad(h)}:${start.slice(3, 5)}`;
 };
 
-/* ---------- Choques de escala ---------- */
+/* ---------- Choques de escala (regras por tipo de area) ---------- */
 export type ClashItem = { label: string; date: string; start: string; end: string; scheduleId?: string; networkId?: string };
 export type Clash = { key: string; memberId: string; name: string; date: string; a: ClashItem; b: ClashItem };
+export type Occ = 'exclusive' | 'band' | 'pontual' | 'flex';
+export type Cand = { networkId?: string; kind?: string; bandIds?: string[] };
+export type RuleCtx = { networks: Network[]; maxMonth: number; exceptions: { memberId: string; a: string; b: string }[] };
+
+let CTX: RuleCtx = { networks: [], maxMonth: 0, exceptions: [] };
+export const setRuleCtx = (c: RuleCtx) => { CTX = c; };
+
+const nrm = (s?: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const isBandLabel = (l?: string) => /louvor|banda|danca|teatro|adora/.test(nrm(l));
+const mins = (t: string) => parseInt((t || '00:00').slice(0, 2), 10) * 60 + parseInt((t || '00:00').slice(3, 5), 10);
+type Occupation = { occ: Occ; prep: number; netId: string };
+
+function occOf(s: any, memberId: string): Occupation {
+  const netId = s.networkId || '';
+  if (s.kind === 'culto' && Array.isArray(s.slots)) {
+    const band = s.slots.some((x: any) => (x.memberIds || []).includes(memberId) && isBandLabel(x.label));
+    const lp = CTX.networks.find((n) => nrm(n.name).includes('louvor'));
+    return band ? { occ: 'band', prep: lp?.prep || 0, netId } : { occ: 'pontual', prep: 0, netId };
+  }
+  const n = CTX.networks.find((x) => x.id === netId);
+  return { occ: ((n?.occ as Occ) || 'exclusive'), prep: n?.prep || 0, netId };
+}
+const winOf = (s: { start: string; end: string }, prep: number) => ({ a: Math.max(0, mins(s.start) - prep), b: mins(s.end) });
+const ovl = (x: { a: number; b: number }, y: { a: number; b: number }) => x.a < y.b && y.a < x.b;
+
+function levelOf(x: Occupation, y: Occupation, memberId: string): 'block' | 'warn' | 'ok' {
+  if (CTX.exceptions.some((e) => e.memberId === memberId && ((e.a === x.netId && e.b === y.netId) || (e.a === y.netId && e.b === x.netId)))) return 'ok';
+  if (x.occ === 'flex' || y.occ === 'flex') return 'ok';
+  if (x.occ === 'exclusive' || y.occ === 'exclusive') return 'block';
+  if (x.occ === 'band' && y.occ === 'band') return 'warn';
+  return 'ok';
+}
+
 const schedItem = (s: Schedule): ClashItem => ({ label: `${s.title} · ${s.networkName || 'Sem área'}`, date: s.date, start: s.start, end: s.end, scheduleId: s.id, networkId: s.networkId });
 const unavItem = (u: Unav): ClashItem => ({ label: `Indisponível${u.reason ? ' – ' + u.reason : ''}`, date: u.date, start: u.start || '00:00', end: u.end || '23:59' });
 
 export function allClashes(schedules: Schedule[], unavs: Unav[], members: Member[], from: string): Clash[] {
   const out: Clash[] = [];
   members.forEach((m) => {
-    const items: ClashItem[] = [
-      ...schedules.filter((s) => s.date >= from && (s.memberIds || []).includes(m.id)).map(schedItem),
-      ...unavs.filter((u) => u.date >= from && u.memberId === m.id).map(unavItem),
-    ];
+    const sc = schedules.filter((s) => s.date >= from && (s.memberIds || []).includes(m.id)).map((s) => ({ it: schedItem(s), oc: occOf(s, m.id), sched: true }));
+    const un = unavs.filter((u) => u.date >= from && u.memberId === m.id).map((u) => ({ it: unavItem(u), oc: { occ: 'exclusive' as Occ, prep: 0, netId: '' }, sched: false }));
+    const items = [...sc, ...un];
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
         const a = items[i], b = items[j];
-        if (a.date !== b.date || (!a.scheduleId && !b.scheduleId)) continue;
-        if (overlap(a, b)) out.push({ key: `${m.id}_${i}_${j}`, memberId: m.id, name: m.name, date: a.date, a, b });
+        if (a.it.date !== b.it.date || (!a.sched && !b.sched)) continue;
+        if (!ovl(winOf(a.it, a.oc.prep), winOf(b.it, b.oc.prep))) continue;
+        const lv = !a.sched || !b.sched ? 'block' : levelOf(a.oc, b.oc, m.id);
+        if (lv === 'block') out.push({ key: `${m.id}_${i}_${j}`, memberId: m.id, name: m.name, date: a.it.date, a: a.it, b: b.it });
       }
     }
   });
   return out.sort((x, y) => x.date.localeCompare(y.date));
 }
 
-export function candidateClashes(schedules: Schedule[], unavs: Unav[], members: Member[], sel: string[], date: string, start: string, end: string, ignoreId?: string) {
-  const out: { memberId: string; name: string; items: ClashItem[] }[] = [];
+function candOcc(cand: Cand | undefined, memberId: string): Occupation {
+  const s: any = { networkId: cand?.networkId || '', kind: cand?.kind, slots: cand?.kind === 'culto' ? [{ label: 'Louvor', memberIds: cand?.bandIds || [] }] : undefined };
+  return occOf(s, memberId);
+}
+
+function scan(schedules: Schedule[], unavs: Unav[], members: Member[], sel: string[], date: string, start: string, end: string, ignoreId?: string, cand?: Cand) {
+  const out: { memberId: string; name: string; block: ClashItem[]; warn: string[] }[] = [];
   sel.forEach((id) => {
     const m = members.find((x) => x.id === id);
     if (!m) return;
-    const items: ClashItem[] = [
-      ...schedules.filter((s) => s.id !== ignoreId && s.date === date && (s.memberIds || []).includes(id) && overlap({ start, end }, s)).map(schedItem),
-      ...unavs.filter((u) => u.memberId === id && u.date === date).map(unavItem),
-    ];
-    if (items.length) out.push({ memberId: id, name: m.name, items });
+    const mine = candOcc(cand, id);
+    const w = winOf({ start, end }, mine.prep);
+    const block: ClashItem[] = [];
+    const warn: string[] = [];
+    schedules.filter((s) => s.id !== ignoreId && s.date === date && (s.memberIds || []).includes(id)).forEach((s) => {
+      const o = occOf(s, id);
+      if (!ovl(w, winOf(s, o.prep))) return;
+      const lv = levelOf(mine, o, id);
+      if (lv === 'block') block.push(schedItem(s));
+      else if (lv === 'warn') warn.push(`${s.title} · ${s.networkName || 'Sem área'} (${s.start}–${s.end}): duas funções de palco ao mesmo tempo`);
+    });
+    unavs.filter((u) => u.memberId === id && u.date === date).forEach((u) => { const it = unavItem(u); if (ovl(w, winOf(it, 0))) block.push(it); });
+    if (CTX.maxMonth > 0) {
+      const ym = date.slice(0, 7);
+      const n = schedules.filter((s) => s.id !== ignoreId && s.date.slice(0, 7) === ym && (s.memberIds || []).includes(id)).length;
+      if (n + 1 > CTX.maxMonth) warn.push(`já tem ${n} escala(s) neste mês (limite sugerido: ${CTX.maxMonth})`);
+    }
+    out.push({ memberId: id, name: m.name, block, warn });
   });
   return out;
 }
 
+export function candidateClashes(schedules: Schedule[], unavs: Unav[], members: Member[], sel: string[], date: string, start: string, end: string, ignoreId?: string, cand?: Cand) {
+  return scan(schedules, unavs, members, sel, date, start, end, ignoreId, cand).filter((x) => x.block.length).map((x) => ({ memberId: x.memberId, name: x.name, items: x.block }));
+}
+export function candidateWarnings(schedules: Schedule[], unavs: Unav[], members: Member[], sel: string[], date: string, start: string, end: string, ignoreId?: string, cand?: Cand) {
+  return scan(schedules, unavs, members, sel, date, start, end, ignoreId, cand).filter((x) => x.warn.length).map((x) => ({ memberId: x.memberId, name: x.name, notes: x.warn }));
+}
 /* ---------- Ministério (igreja) ---------- */
 export async function createMinistry(user: User, name: string) {
   const ref = doc(collection(db, 'ministries'));

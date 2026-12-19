@@ -5,6 +5,7 @@ import { auth } from './src/firebase';
 import AuthScreen from './src/screens/AuthScreen';
 import Main from './src/screens/Main';
 import Rsvp from './src/screens/Rsvp';
+import Cadastro from './src/screens/Cadastro';
 import { dark, light } from './src/theme';
 import { ThemeCtx } from './src/ui';
 import { setupPwa } from './src/extra';
@@ -26,13 +27,16 @@ export default function App() {
   const t = isDark ? dark : light;
   const toggle = () => setIsDark(!isDark);
 
-  // Link pessoal de confirmação (?m=...&c=...): abre sem login.
+  // Links publicos: cadastro de membro (?cadastro=...) e confirmacao de escala (?m=...&c=...). Abrem sem login.
   const q = Platform.OS === 'web' ? new URLSearchParams(window.location.search) : null;
+  const cad = q ? q.get('cadastro') : null;
   const link = q && q.get('m') && q.get('c') ? { mid: q.get('m') as string, token: q.get('c') as string } : null;
 
   return (
     <ThemeCtx.Provider value={t}>
-      {link ? (
+      {cad ? (
+        <Cadastro code={cad} />
+      ) : link ? (
         <Rsvp mid={link.mid} token={link.token} />
       ) : user === undefined ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}><ActivityIndicator color={t.ac} /></View>

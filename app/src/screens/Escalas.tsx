@@ -3,7 +3,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
-import { Clash, Member, Network, Schedule, bySched, candidateClashes, daysUntil, endOf, fmtDate, funcs, muid, todayStr } from '../data';
+import { Clash, Member, Network, Schedule, bySched, candidateClashes, candidateWarnings, daysUntil, endOf, fmtDate, funcs, muid, todayStr } from '../data';
 import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, takeAction, waLink } from '../extra';
 import { CultoSheet, CultoSummary, cultoText, roleLine } from './Culto';
 
@@ -257,9 +257,10 @@ export function Escalas(c: any) {
   const shown = tab === 'up' ? list.filter((s: Schedule) => s.date >= today) : list.filter((s: Schedule) => s.date < today).reverse();
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(start);
   const endV = valid ? endOf(start, end) : start;
-  const busyAll = useMemo(() => (valid ? candidateClashes(c.schedules, c.unavs, c.members, c.members.map((m: Member) => m.id), date, start, endV, edit?.id) : []), [c.schedules, c.unavs, c.members, date, start, endV, edit?.id, valid]);
+  const busyAll = useMemo(() => (valid ? candidateClashes(c.schedules, c.unavs, c.members, c.members.map((m: Member) => m.id), date, start, endV, edit?.id, { networkId: netId }) : []), [c.schedules, c.unavs, c.members, c.networks, c.rules, netId, date, start, endV, edit?.id, valid]);
   const busyMap = new Map(busyAll.map((x) => [x.memberId, x]));
   const liveSel = busyAll.filter((x) => sel.includes(x.memberId));
+  const warnSel = useMemo(() => (valid && sel.length ? candidateWarnings(c.schedules, c.unavs, c.members, sel, date, start, endV, edit?.id, { networkId: netId }) : []), [c.schedules, c.unavs, c.members, c.networks, c.rules, netId, sel, date, start, endV, edit?.id, valid]);
   const fnList = Array.from(new Set(c.members.flatMap((m: Member) => funcs(m)))) as string[];
   const ordered = [...c.members]
     .filter((m: Member) => (!fn || funcs(m).includes(fn)) && (!onlyFree || !busyMap.has(m.id) || sel.includes(m.id)))
@@ -302,7 +303,7 @@ export function Escalas(c: any) {
     if (!title.trim() || !valid) { setErr('Preencha o nome, a data e o horário.'); return; }
     if (nets.length && !netId) { setErr('Escolha a área desta escala.'); return; }
     if (!sel.length) { setErr('Escolha ao menos uma pessoa.'); return; }
-    const all = dates.flatMap((d) => candidateClashes(c.schedules, c.unavs, c.members, sel, d, start, endV, edit?.id).map((x) => ({ ...x, d })));
+    const all = dates.flatMap((d) => candidateClashes(c.schedules, c.unavs, c.members, sel, d, start, endV, edit?.id, { networkId: netId }).map((x) => ({ ...x, d })));
     if (all.length) { alarm(); setConf(all); setAlertOpen(true); return; }
     doSave(dates);
   };
@@ -334,6 +335,12 @@ export function Escalas(c: any) {
           <View style={{ backgroundColor: ALERT_RED, borderRadius: 14, padding: 12, marginBottom: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="warning" color="#fff" size={22} /><Text style={{ color: '#fff', fontWeight: '800', marginLeft: 8, flex: 1 }}>ATENÇÃO: {liveSel.length} pessoa(s) com choque de horário</Text></View>
             <Text style={{ color: '#fff', fontSize: 12, marginTop: 4 }}>Veja as marcações em vermelho abaixo. Ajuste a escala ou salve mesmo assim.</Text>
+          </View>
+        )}
+        {warnSel.length > 0 && (
+          <View style={{ backgroundColor: '#FEF3C7', borderColor: '#D97706', borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 12 }}>
+            <Text style={{ color: '#7C2D12', fontWeight: '800' }}>⚠ Atenção (não bloqueia): {warnSel.length} pessoa(s)</Text>
+            {warnSel.map((w: any) => <Text key={w.memberId} style={{ color: '#7C2D12', fontSize: 13 }}>• {w.name}: {w.notes.join('; ')}</Text>)}
           </View>
         )}
         <TextField label="Nome do compromisso" value={title} onChangeText={setTitle} placeholder="Ex.: Culto de Celebração" autoCapitalize="sentences" />

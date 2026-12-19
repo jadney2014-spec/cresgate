@@ -3,6 +3,8 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Importar } from './Extras';
+import { Regras } from './Regras';
+import { LinkCadastro } from './LinkCadastro';
 import { ALERT_RED, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
 import { CATALOG, Member, Network, funcs, leadersOf, muid, removeMember, todayStr } from '../data';
 
@@ -122,7 +124,7 @@ function Form({ c, editing, onDone }: any) {
 
 export default function Admin(c: any) {
   const t = useT();
-  const [tab, setTab] = useState<'cad' | 'pes' | 'min' | 'imp'>('cad');
+  const [tab, setTab] = useState<'cad' | 'pes' | 'min' | 'imp' | 'reg' | 'lnk'>('cad');
   const [editing, setEditing] = useState<Member | null>(null);
   const [q, setQ] = useState('');
   const [name, setName] = useState(c.ministry?.name || '');
@@ -220,10 +222,14 @@ export default function Admin(c: any) {
         <Chip icon="people-outline" text="Pessoas" on={tab === 'pes'} onPress={() => setTab('pes')} />
         <Chip icon="business-outline" text="Ministério" on={tab === 'min'} onPress={() => setTab('min')} />
         <Chip icon={'cloud-upload-outline'} text={'Importar planilha'} on={tab === 'imp'} onPress={() => setTab('imp')} />
+        <Chip icon={'options-outline'} text={'Regras de escala'} on={tab === 'reg'} onPress={() => setTab('reg')} />
+        <Chip icon={'link-outline'} text={'Cadastro por link'} on={tab === 'lnk'} onPress={() => setTab('lnk')} />
       </View>
       {!!msg && <Text style={{ color: t.ok, fontWeight: '700', marginVertical: 6 }}>{msg}</Text>}
 
       {tab === 'imp' && <Importar c={c} />}
+      {tab === 'reg' && <Regras c={c} />}
+      {tab === 'lnk' && <LinkCadastro c={c} />}
       {tab === 'cad' && <Form c={c} editing={editing} onDone={() => { setEditing(null); setTab('pes'); }} />}
 
       {tab === 'pes' && (

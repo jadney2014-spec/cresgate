@@ -17,8 +17,25 @@ service cloud.firestore {
         request.auth.uid in get(/databases/$(database)/documents/ministries/$(mid)/networks/$(nid)).data.get('leaderUids', []);
     }
 
+    function strMax(d, k, n) { return d.get(k, '') is string && d.get(k, '').size() <= n; }
+    function regOk(mid, code) {
+      return code is string && !code.matches('.*/.*') &&
+        get(/databases/$(database)/documents/registrationLinks/$(code)).data.ministryId == mid &&
+        get(/databases/$(database)/documents/registrationLinks/$(code)).data.active == true &&
+        get(/databases/$(database)/documents/registrationLinks/$(code)).data.expiresAt > request.time;
+    }
+
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Link publico de cadastro de membro: codigo aleatorio, com validade e revogavel.
+    match /registrationLinks/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin(request.resource.data.ministryId);
+      allow update: if isAdmin(resource.data.ministryId) && request.resource.data.ministryId == resource.data.ministryId;
+      allow delete: if isAdmin(resource.data.ministryId);
     }
 
     // Convites: codigo aleatorio. Le-se so com o codigo (sem listar); so administradores criam e revogam.
@@ -96,6 +113,34 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reason', 'respondedAt'])
               && request.resource.data.status in ['yes', 'no', 'pending']
               && request.resource.data.get('reason', '').size() <= 200);
+      }
+
+      match /settings/{id} {
+        allow read: if isMember(mid);
+        allow write: if isAdmin(mid);
+      }
+
+      match /adminSettings/{id} {
+        allow read, write: if isAdmin(mid);
+      }
+
+      // Cadastros enviados pelo link publico (so administradores leem e apagam).
+      match /applications/{id} {
+        allow create: if request.resource.data.keys().hasOnly(['linkCode', 'name', 'birth', 'phone', 'address', 'email', 'civil', 'baptized', 'skills', 'networkIds', 'emName', 'emPhone', 'guardName', 'guardPhone', 'notes', 'consent', 'createdAt'])
+          && request.resource.data.keys().hasAll(['linkCode', 'name', 'birth', 'phone', 'address', 'consent', 'createdAt'])
+          && request.resource.data.consent == true
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.name is string && request.resource.data.name.size() >= 3 && request.resource.data.name.size() <= 120
+          && request.resource.data.birth is string && request.resource.data.birth.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.resource.data.phone is string && request.resource.data.phone.size() >= 8 && request.resource.data.phone.size() <= 25
+          && request.resource.data.address is string && request.resource.data.address.size() >= 8 && request.resource.data.address.size() <= 300
+          && strMax(request.resource.data, 'email', 120) && strMax(request.resource.data, 'civil', 40) && strMax(request.resource.data, 'baptized', 10)
+          && strMax(request.resource.data, 'skills', 300) && strMax(request.resource.data, 'emName', 120) && strMax(request.resource.data, 'emPhone', 25)
+          && strMax(request.resource.data, 'guardName', 120) && strMax(request.resource.data, 'guardPhone', 25) && strMax(request.resource.data, 'notes', 500)
+          && request.resource.data.get('networkIds', []) is list && request.resource.data.get('networkIds', []).size() <= 20
+          && regOk(mid, request.resource.data.linkCode);
+        allow read, delete: if isAdmin(mid);
+        allow update: if false;
       }
 
       match /notices/{id} {

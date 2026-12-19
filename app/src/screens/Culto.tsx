@@ -3,7 +3,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { ALERT_RED, AlertModal, Btn, Chip, DateField, Icon, Sheet, TextField, useT } from '../ui';
-import { Member, Network, candidateClashes, endOf, fmtDate, funcs, todayStr } from '../data';
+import { Member, Network, candidateClashes, candidateWarnings, isBandLabel, endOf, fmtDate, funcs, todayStr } from '../data';
 import { alarm, openUrl } from '../extra';
 
 export type Slot = { id: string; label: string; text: string; memberIds: string[]; roles?: Record<string, string>; why?: string };
@@ -209,10 +209,11 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(start);
   const endV = valid ? endOf(start, end) : start;
-  const busyAll = useMemo(() => (valid ? candidateClashes(c.schedules, c.unavs, c.members, c.members.map((m: Member) => m.id), date, start, endV, existing?.id) : []), [c.schedules, c.unavs, c.members, date, start, endV, existing?.id, valid, visible]);
+  const busyAll = useMemo(() => (valid ? candidateClashes(c.schedules, c.unavs, c.members, c.members.map((m: Member) => m.id), date, start, endV, existing?.id, { networkId: netId, kind: 'culto', bandIds: slots.filter((s) => isBandLabel(s.label)).flatMap((s) => s.memberIds) }) : []), [c.schedules, c.unavs, c.members, c.networks, c.rules, netId, slots, date, start, endV, existing?.id, valid, visible]);
   const busy = useMemo(() => new Set<string>(busyAll.map((x: any) => x.memberId)), [busyAll]);
   const chosen = Array.from(new Set(slots.flatMap((s) => s.memberIds)));
   const live = busyAll.filter((x: any) => chosen.includes(x.memberId));
+  const warnSel = useMemo(() => (valid && chosen.length ? candidateWarnings(c.schedules, c.unavs, c.members, chosen, date, start, endV, existing?.id, { networkId: netId, kind: 'culto', bandIds: slots.filter((s) => isBandLabel(s.label)).flatMap((s) => s.memberIds) }) : []), [c.schedules, c.unavs, c.members, c.networks, c.rules, netId, slots, date, start, endV, existing?.id, valid]);
   const preview = cultoText({ title, date, start, slots, intro, closing, verse, bless });
   const multi = chosen.map((id) => c.members.find((m: Member) => m.id === id)).filter(Boolean).filter((m: Member) => slots.filter((s) => s.memberIds.includes(m.id)).length > 1);
   const inOther = (id: string, exceptSlot: string) => slots.some((s) => s.id !== exceptSlot && s.memberIds.includes(id));
@@ -282,6 +283,12 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
           <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="warning" color="#fff" size={22} /><Text style={{ color: '#fff', fontWeight: '800', marginLeft: 8, flex: 1 }}>ATENÇÃO: {live.length} pessoa(s) com choque de horário</Text></View>
         </View>
       )}
+      {warnSel.length > 0 && (
+          <View style={{ backgroundColor: '#FEF3C7', borderColor: '#D97706', borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 12 }}>
+            <Text style={{ color: '#7C2D12', fontWeight: '800' }}>⚠ Atenção (não bloqueia): {warnSel.length} pessoa(s)</Text>
+            {warnSel.map((w: any) => <Text key={w.memberId} style={{ color: '#7C2D12', fontSize: 13 }}>• {w.name}: {w.notes.join('; ')}</Text>)}
+          </View>
+        )}
       <TextField label="Título da mensagem" value={title} onChangeText={setTitle} autoCapitalize="characters" />
       {nets.length > 0 && (
         <View style={{ marginBottom: 8 }}>

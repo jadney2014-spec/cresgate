@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Admin from './Admin';
+import { setRuleCtx } from '../data';
 import { HomeV2, RedesV2, Relatorios, GlobalLayer, NavBadge } from './Hub';
 import { RedesV3 } from './RedesV3';
 import { askDeleteAccount } from '../account';
@@ -842,6 +843,9 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   const rsvps = useList<any>(id ? () => collection(db, 'ministries', id, 'rsvp') : null, [id]);
   const networksRaw = useList<Network>(id ? () => collection(db, 'ministries', id, 'networks') : null, [id]);
   const networks = useMemo(() => sortNets(networksRaw), [networksRaw]);
+  const settingsRaw = useList<any>(id ? () => collection(db, 'ministries', id, 'settings') : null, [id]);
+  const rulesDoc: any = settingsRaw.find((x: any) => x.id === 'rules');
+  setRuleCtx({ networks, maxMonth: Number(rulesDoc?.maxMonth) || 0, exceptions: rulesDoc?.exceptions || [] });
   const schedules = useList<Schedule>(id ? () => collection(db, 'ministries', id, 'schedules') : null, [id]);
   const notices = useList<Notice>(id ? () => collection(db, 'ministries', id, 'notices') : null, [id]);
   const unavs = useList<Unav>(id ? () => collection(db, 'ministries', id, 'unavailability') : null, [id]);
@@ -863,7 +867,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
     const all = allClashes(schedules, unavs, members, today);
     if (isAdmin) return all;
     return all.filter((k) => k.memberId === me?.id || [k.a, k.b].some((i) => !!i.networkId && ledNets.includes(i.networkId)));
-  }, [schedules, unavs, members, today, isAdmin, me?.id, ledNets.join(',')]);
+  }, [schedules, unavs, members, today, isAdmin, me?.id, ledNets.join(','), networks, rulesDoc]);
 
   const [seen, setSeen] = useState(() => readSeen(user.uid));
   const [notifOpen, setNotifOpen] = useState(false);
@@ -871,7 +875,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   useEffect(() => { notifyNew(notifs); }, [notifs.map((n) => n.key).join('|')]);
   const go = (r: string) => { setRoute(r); setMore(false); };
   const openProfile = (pid?: string | null) => { setProfileId(pid || null); setRoute('perfil'); setMore(false); };
-  const c: any = { rsvps, notifs, seen, setSeen, user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
+  const c: any = { rules: rulesDoc, rsvps, notifs, seen, setSeen, user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
   const screens: any = { inicio: HomeV2, escalas: Escalas, redes: RedesV3, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: VisaoV2, avisos: Avisos, indisp: Indisp, panorama: Relatorios, aniversarios: Aniversarios, admin: Admin, calendario: Calendario, config: Config };
   const Cur = screens[route] || Home;
   const needs = !ministry && !['inicio', 'config'].includes(route);
