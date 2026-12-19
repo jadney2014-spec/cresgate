@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { Timestamp, collection, deleteDoc, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Avatar, Btn, Card, Chip, Empty, Pill, useT } from '../ui';
+import { Avatar, Btn, Card, Chip, Empty, Icon, Pill, useT } from '../ui';
 import { Member, Network, useList } from '../data';
-import { confirmar, openUrl, toast, waLink } from '../extra';
+import { confirmar, openUrl, siteOrigin, toast, waLink } from '../extra';
 
 const digits = (s: string) => (s || '').replace(/\D/g, '');
 const norm = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -27,7 +27,7 @@ export function LinkCadastro({ c }: any) {
   const reg: any = adm.find((x: any) => x.id === 'registration');
   const exp = reg?.expiresAt?.toMillis ? reg.expiresAt.toMillis() : 0;
   const expired = !!reg && exp < Date.now();
-  const origin = Platform.OS === 'web' ? window.location.origin : 'https://cresgate-4f582.web.app';
+  const origin = siteOrigin();
   const url = reg ? `${origin}/?cadastro=${reg.code}` : '';
   const list = [...apps].sort((x: any, y: any) => (y.createdAt?.toMillis?.() || 0) - (x.createdAt?.toMillis?.() || 0));
 
@@ -133,5 +133,26 @@ export function LinkCadastro({ c }: any) {
         );
       })}
     </View>
+  );
+}
+export function AppsBadge({ c }: any) {
+  const apps = useList<any>(() => collection(db, 'ministries', c.ministry.id, 'applications'), [c.ministry.id]);
+  if (!apps.length) return null;
+  return (
+    <View style={{ marginLeft: 'auto', minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: '#C62828', alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{apps.length}</Text>
+    </View>
+  );
+}
+
+export function PendingBanner({ c, hide, onOpen }: any) {
+  const apps = useList<any>(() => collection(db, 'ministries', c.ministry.id, 'applications'), [c.ministry.id]);
+  if (hide || !apps.length) return null;
+  return (
+    <Pressable onPress={onOpen} accessibilityRole="button" style={{ backgroundColor: '#FEF3C7', borderColor: '#D97706', borderWidth: 2, borderRadius: 16, padding: 12, marginVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
+      <Icon name="mail-unread-outline" size={22} color="#B45309" style={{ marginRight: 10 }} />
+      <Text style={{ color: '#7C2D12', fontWeight: '800', flex: 1 }}>{apps.length} cadastro(s) aguardando aprovação. Toque para revisar e aprovar.</Text>
+      <Icon name="chevron-forward" size={18} color="#B45309" />
+    </Pressable>
   );
 }

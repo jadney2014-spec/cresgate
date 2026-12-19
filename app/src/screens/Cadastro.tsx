@@ -16,7 +16,7 @@ const blank = { name: '', birth: '', phone: '', address: '', email: '', civil: '
 
 export default function Cadastro({ code }: { code: string }) {
   const t = useT();
-  const [st, setSt] = useState<'load' | 'ok' | 'bad' | 'expired' | 'done'>('load');
+  const [st, setSt] = useState<'load' | 'ok' | 'bad' | 'expired' | 'done' | 'net'>('load');
   const [link, setLink] = useState<any>(null);
   const [f, setF] = useState<any>(blank);
   const [err, setErr] = useState('');
@@ -25,13 +25,13 @@ export default function Cadastro({ code }: { code: string }) {
 
   useEffect(() => {
     if (!code || code.includes('/')) { setSt('bad'); return; }
-    getDoc(doc(db, 'registrationLinks', code)).then((s) => {
+    Promise.race([getDoc(doc(db, 'registrationLinks', code)), new Promise<any>((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 15000))]).then((s: any) => {
       if (!s.exists()) { setSt('bad'); return; }
       const d: any = s.data();
       if (d.active !== true) { setSt('bad'); return; }
       if (!d.expiresAt?.toMillis || d.expiresAt.toMillis() < Date.now()) { setSt('expired'); return; }
       setLink(d); setSt('ok');
-    }).catch(() => setSt('bad'));
+    }).catch((e: any) => setSt(e?.code === 'permission-denied' ? 'bad' : 'net'));
   }, [code]);
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(f.birth);
@@ -73,6 +73,14 @@ export default function Cadastro({ code }: { code: string }) {
             <Icon name="link-outline" size={36} color={t.mut} />
             <Text style={{ color: t.ink, fontWeight: '800', marginTop: 8 }}>{st === 'expired' ? 'Este link expirou' : 'Link inválido ou desativado'}</Text>
             <Text style={{ color: t.mut, textAlign: 'center', marginTop: 4 }}>Peça um novo link ao líder da igreja.</Text>
+          </Card>
+        )}
+        {st === 'net' && (
+          <Card style={{ marginTop: 40, alignItems: 'center' }}>
+            <Icon name="cloud-offline-outline" size={36} color={t.mut} />
+            <Text style={{ color: t.ink, fontWeight: '800', marginTop: 8 }}>Não foi possível carregar o formulário</Text>
+            <Text style={{ color: t.mut, textAlign: 'center', marginTop: 4 }}>Parece um problema de conexão. Tente de novo, alterne entre Wi-Fi e dados móveis, desative VPN ou economia de dados, ou abra o link no Chrome em vez do navegador do WhatsApp.</Text>
+            <Btn title="Tentar de novo" onPress={() => { try { window.location.reload(); } catch {} }} />
           </Card>
         )}
         {st === 'done' && (

@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth, initializeAuth, getReactNativePersistence } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -25,4 +25,6 @@ function createAuth() {
 }
 
 export const auth = createAuth();
-export const db = getFirestore(app);
+let _db: ReturnType<typeof getFirestore>;
+try { _db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true }); } catch { _db = getFirestore(app); }
+export const db = _db;

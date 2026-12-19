@@ -5,6 +5,7 @@ import { db } from '../firebase';
 import { ALERT_RED, Avatar, Btn, Card, Chip, Empty, Icon, Pill, Section, Sheet, TextField, useT } from '../ui';
 import { Member, Network, Notice, SUGGESTED_NETWORKS, Schedule, bySched, createMinistry, createSuggestedNetworks, daysUntil, deleteNetwork, fmtDate, funcs, joinMinistry, muid, saveNetwork, todayStr } from '../data';
 import { ScheduleCard } from './Escalas';
+import { AppsBadge } from './LinkCadastro';
 import { addDays, confirmar, emit, first, inviteLink, netColor, openUrl, readFlag, setAction, setFlag, statusOf, toast } from '../extra';
 
 const norm = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -444,6 +445,7 @@ export function Relatorios(c: any) {
 
 /* ---------- Contadores no menu ---------- */
 export function NavBadge({ k, c }: any) {
+  if (k === 'admin' && c.isAdmin && c.ministry) return <AppsBadge c={c} />;
   let n = 0;
   const today = todayStr();
   if (k === 'escalas' && c.me) n = c.schedules.filter((s: Schedule) => s.date >= today && (s.memberIds || []).includes(c.me.id) && statusOf(s, c.me, c.rsvps) === 'pending').length;

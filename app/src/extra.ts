@@ -40,7 +40,14 @@ export function statusOf(s: Schedule, m: Member, rsvps: any[]): 'yes' | 'no' | '
   return 'pending';
 }
 
-const origin = () => (Platform.OS === 'web' ? window.location.origin : 'https://cresgate-4f582.web.app');
+const PUBLIC_SITE = (process.env.EXPO_PUBLIC_SITE_URL || 'https://cresgate-4f582.web.app').replace(/\/$/, '');
+export const siteOrigin = () => {
+  if (Platform.OS !== 'web') return PUBLIC_SITE;
+  const h = window.location.hostname;
+  const local = h === 'localhost' || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h.endsWith('.local');
+  return local ? PUBLIC_SITE : window.location.origin;
+};
+const origin = () => siteOrigin();
 export const scheduleLink = (mid: string, token: string) => `${origin()}/?m=${mid}&c=${token}`;
 
 export function waLink(phone: string | undefined, text: string) {

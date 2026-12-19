@@ -4,7 +4,7 @@ import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, serve
 import { db } from '../firebase';
 import { Importar } from './Extras';
 import { Regras } from './Regras';
-import { LinkCadastro } from './LinkCadastro';
+import { LinkCadastro, PendingBanner } from './LinkCadastro';
 import { ALERT_RED, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
 import { CATALOG, Member, Network, funcs, leadersOf, muid, removeMember, todayStr } from '../data';
 
@@ -225,6 +225,7 @@ export default function Admin(c: any) {
         <Chip icon={'options-outline'} text={'Regras de escala'} on={tab === 'reg'} onPress={() => setTab('reg')} />
         <Chip icon={'link-outline'} text={'Cadastro por link'} on={tab === 'lnk'} onPress={() => setTab('lnk')} />
       </View>
+      <PendingBanner c={c} hide={tab === 'lnk'} onOpen={() => setTab('lnk')} />
       {!!msg && <Text style={{ color: t.ok, fontWeight: '700', marginVertical: 6 }}>{msg}</Text>}
 
       {tab === 'imp' && <Importar c={c} />}
