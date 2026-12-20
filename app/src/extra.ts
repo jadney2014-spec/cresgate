@@ -149,6 +149,7 @@ export function setupPwa() {
   const add = (tag: string, attrs: Record<string, string>) => { const e = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); document.head.appendChild(e); };
   if (!document.querySelector('link[rel="manifest"]')) add('link', { rel: 'manifest', href: '/manifest.json' });
   add('meta', { name: 'theme-color', content: '#3B4FD8' });
+  try { const vp = document.querySelector('meta[name="viewport"]'); if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, interactive-widget=resizes-content'); } catch {}
   add('link', { rel: 'apple-touch-icon', href: '/icon-192.png' });
   add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' });
   add('meta', { name: 'mobile-web-app-capable', content: 'yes' });
@@ -204,4 +205,11 @@ const NET_ORDER = ['celebr', 'conectad', 'joven', 'homen', 'mulher', 'casai', 'c
 export function sortNets<T extends { name: string }>(list: T[]): T[] {
   const idx = (x: T) => { const i = NET_ORDER.findIndex((k) => nn(x.name).includes(k)); return i < 0 ? 99 : i; };
   return [...list].sort((a, b) => idx(a) - idx(b) || a.name.localeCompare(b.name));
+}
+/* ---------- Compartilhar pelo menu nativo do celular ---------- */
+export async function shareNative(text: string, title = 'Cresgate') {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && (navigator as any).share) {
+    try { await (navigator as any).share({ title, text }); return; } catch (e: any) { if (e && e.name === 'AbortError') return; }
+  }
+  openUrl('https://wa.me/?text=' + encodeURIComponent(text));
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { arrayRemove, arrayUnion, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ALERT_RED, Avatar, Btn, Card, Chip, Empty, Icon, Pill, Section, Sheet, TextField, useT } from '../ui';
+import { ALERT_RED, Avatar, Btn, Card, Chip, Empty, Icon, Pill, Section, Sheet, TextField, useKeyboardOpen, useT } from '../ui';
 import { Member, Network, Notice, SUGGESTED_NETWORKS, Schedule, bySched, createMinistry, createSuggestedNetworks, daysUntil, deleteNetwork, fmtDate, funcs, joinMinistry, muid, saveNetwork, todayStr } from '../data';
 import { ScheduleCard } from './Escalas';
 import { AppsBadge } from './LinkCadastro';
@@ -461,6 +461,7 @@ export function GlobalLayer({ c }: any) {
   const { width } = useWindowDimensions();
   const wide = width >= 1000;
   const [menu, setMenu] = useState(false);
+  const kb = useKeyboardOpen();
   const [search, setSearch] = useState(false);
   const [invite, setInvite] = useState(false);
   const [q, setQ] = useState('');
@@ -524,12 +525,12 @@ export function GlobalLayer({ c }: any) {
   return (
     <>
       {!!c.ministry && (
-        <Pressable onPress={() => setMenu(true)} accessibilityLabel="Criar" style={[{ position: 'absolute', right: 20, bottom: wide ? 24 : 84, width: 56, height: 56, borderRadius: 28, backgroundColor: t.ac, alignItems: 'center', justifyContent: 'center' }, (Platform.OS === 'web' ? { boxShadow: '0 4px 14px rgba(0,0,0,.28)' } : { elevation: 6 }) as any]}>
+        <Pressable onPress={() => setMenu(true)} accessibilityLabel="Criar" style={[{ display: kb ? 'none' : 'flex', position: 'absolute', right: 16, bottom: wide ? 24 : 96, width: 56, height: 56, borderRadius: 28, backgroundColor: t.ac, alignItems: 'center', justifyContent: 'center' }, (Platform.OS === 'web' ? { boxShadow: '0 4px 14px rgba(0,0,0,.28)' } : { elevation: 6 }) as any]}>
           <Icon name="add" size={30} color={t.acx} />
         </Pressable>
       )}
       {!!msg && (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: wide ? 30 : 92, alignItems: 'center', pointerEvents: 'none' } as any}>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: wide ? 30 : 108, alignItems: 'center', pointerEvents: 'none' } as any}>
           <View style={{ backgroundColor: t.ink, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, maxWidth: 420 }}><Text style={{ color: t.bg, fontWeight: '700' }}>{msg}</Text></View>
         </View>
       )}

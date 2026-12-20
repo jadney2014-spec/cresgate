@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, TextField, useT } from '../ui';
+import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, MenuRow, StickyBar, TextField, useT } from '../ui';
 import { Clash, Member, Network, Schedule, bySched, candidateClashes, candidateWarnings, daysUntil, endOf, fmtDate, funcs, muid, todayStr } from '../data';
-import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, takeAction, waLink } from '../extra';
+import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, takeAction, shareNative, waLink } from '../extra';
 import { CultoSheet, CultoSummary, cultoText, roleLine } from './Culto';
 
 function NetPill({ name }: { name?: string }) {
@@ -114,6 +114,7 @@ export function ScheduleCard({ s, c, onEdit, onDup }: any) {
   const [reason, setReason] = useState('');
   const [swapFor, setSwapFor] = useState<Member | null>(null);
   const [copied, setCopied] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const team: Member[] = (s.memberIds || []).map((id: string) => c.members.find((m: Member) => m.id === id)).filter(Boolean);
   const me: Member | undefined = c.me;
   const mine = !!me && (s.memberIds || []).includes(me.id);
@@ -172,21 +173,31 @@ export function ScheduleCard({ s, c, onEdit, onDup }: any) {
             {s.kind === 'culto' && <View style={{ width: '100%' }}><CultoSummary s={s} /></View>}
           </View>
           <Text style={{ color: t.mut, fontSize: 12 }}>{nYes}/{team.length} confirmados{nNo ? ` · ${nNo} não pode(m)` : ''}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {mine && myst === 'pending' && <Btn small icon="thumbs-up-outline" title="Confirmar presença" onPress={() => me && respond(c, s, me, 'yes').catch(() => {})} />}
-            {mine && myst === 'pending' && <Btn small kind="danger" icon="close-circle-outline" title="Não posso" onPress={() => setDecOpen(true)} />}
-            {mine && myst === 'yes' && <Btn small kind="ghost" icon="checkmark-circle" title="Confirmado" onPress={() => me && respond(c, s, me, 'pending').catch(() => {})} />}
-            {mine && myst === 'no' && <Btn small kind="ghost" icon="arrow-undo-outline" title="Recusado — desfazer" onPress={() => me && respond(c, s, me, 'pending').catch(() => {})} />}
-            {manage && !past && <Btn small icon="paper-plane-outline" title="Avisar equipe" onPress={() => setInvOpen(true)} />}
-            {Platform.OS === 'web' && <Btn small kind="ghost" icon="alarm-outline" title="Agenda" onPress={ics} />}
-            <Btn small kind="ghost" icon="logo-whatsapp" title="Compartilhar" onPress={() => openUrl('https://wa.me/?text=' + encodeURIComponent(s.kind === 'culto' ? cultoText(s) : shareText(s, c)))} />
-            {manage && onEdit && <Btn small kind="ghost" icon="create-outline" title="Editar" onPress={() => onEdit(s)} />}
-            {manage && onDup && <Btn small kind="ghost" icon="copy-outline" title="Duplicar" onPress={() => onDup(s)} />}
-            {manage && <Btn small kind="danger" icon="trash-outline" title="Excluir" onPress={() => { if (confirmar('Excluir esta escala?')) removeSchedule(c, s).catch(() => {}); }} />}
+          <View style={{ marginTop: 8 }}>
+            {mine && myst === 'pending' && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                <Btn icon="thumbs-up-outline" title="Confirmar presença" onPress={() => me && respond(c, s, me, 'yes').catch(() => {})} />
+                <Btn kind="danger" icon="close-circle-outline" title="Não posso" onPress={() => setDecOpen(true)} />
+              </View>
+            )}
+            {mine && myst === 'yes' && <Btn kind="ghost" icon="checkmark-circle" title="Confirmado ✓ (toque para desfazer)" onPress={() => me && respond(c, s, me, 'pending').catch(() => {})} />}
+            {mine && myst === 'no' && <Btn kind="ghost" icon="arrow-undo-outline" title="Recusado — desfazer" onPress={() => me && respond(c, s, me, 'pending').catch(() => {})} />}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+              {manage && !past && <Btn small icon="paper-plane-outline" title="Avisar equipe" onPress={() => setInvOpen(true)} />}
+              <Btn small kind="ghost" icon="share-social-outline" title="Compartilhar" onPress={() => shareNative(s.kind === 'culto' ? cultoText(s) : shareText(s, c), s.title)} />
+              <Btn small kind="ghost" icon="ellipsis-horizontal" title="Mais" onPress={() => setMenuOpen(true)} />
+            </View>
           </View>
         </View>
       </View>
 
+      <Sheet visible={menuOpen} title="Mais ações" onClose={() => setMenuOpen(false)}>
+        {Platform.OS === 'web' && <MenuRow icon="alarm-outline" label="Adicionar à agenda do celular" sub="Com lembretes de 2 dias e 2 horas" onPress={() => { setMenuOpen(false); ics(); }} />}
+        <MenuRow icon="logo-whatsapp" label="Enviar pelo WhatsApp" onPress={() => { setMenuOpen(false); openUrl('https://wa.me/?text=' + encodeURIComponent(s.kind === 'culto' ? cultoText(s) : shareText(s, c))); }} />
+        {manage && onEdit && <MenuRow icon="create-outline" label="Editar" onPress={() => { setMenuOpen(false); onEdit(s); }} />}
+        {manage && onDup && <MenuRow icon="copy-outline" label="Duplicar para a próxima semana" onPress={() => { setMenuOpen(false); onDup(s); }} />}
+        {manage && <MenuRow danger icon="trash-outline" label="Excluir escala" onPress={() => { setMenuOpen(false); if (confirmar('Excluir esta escala?')) removeSchedule(c, s).catch(() => {}); }} />}
+      </Sheet>
       <Sheet visible={decOpen} title="Não posso nesta escala" onClose={() => setDecOpen(false)}>
         <Text style={{ color: t.mut, marginBottom: 10 }}>{s.title} · {fmtDate(s.date)} · {s.start}. O líder será avisado e vai procurar um substituto.</Text>
         <TextField label="Motivo (opcional)" value={reason} onChangeText={setReason} placeholder="Ex.: viagem, trabalho" autoCapitalize="sentences" />
@@ -396,10 +407,10 @@ export function Escalas(c: any) {
           );
         })}
         {!!err && <Text style={{ color: t.err, marginVertical: 8 }}>{err}</Text>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+        <StickyBar>
           <Btn kind={liveSel.length ? 'danger' : 'solid'} icon={liveSel.length ? 'warning' : 'save-outline'} title={busy ? 'Salvando...' : liveSel.length ? 'Salvar com choque...' : repeat && !edit ? `Salvar ${weeks} escalas` : 'Salvar escala'} onPress={save} disabled={busy} />
           <Btn kind="ghost" title="Cancelar" onPress={() => setOpen(false)} />
-        </View>
+        </StickyBar>
       </Sheet>
 
       <CultoSheet c={c} visible={cultoOpen} edit={cultoEdit} nets={nets} onClose={() => setCultoOpen(false)} />

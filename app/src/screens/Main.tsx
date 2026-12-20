@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Admin from './Admin';
+import { InstallBanner } from '../Install';
 import { setRuleCtx } from '../data';
 import { HomeV2, RedesV2, Relatorios, GlobalLayer, NavBadge } from './Hub';
 import { RedesV3 } from './RedesV3';
@@ -12,7 +13,7 @@ import { Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensio
 import { User, signOut } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, limit, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Section, Sheet, TextField, useT } from '../ui';
+import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Section, Sheet, StickyBar, TextField, useKeyboardOpen, useT } from '../ui';
 import { CATALOG, Clash, Member, Ministry, Msg, Network, Notice, SUGGESTED_NETWORKS, Schedule, Unav, addUnav, allClashes, bySched, candidateClashes, createMinistry, createSuggestedNetworks, daysUntil, deleteNetwork, emailOf, endOf, fmtDate, funcs, joinMinistry, leaveMinistry, leadersOf, muid, removeMember, saveMember, saveNetwork, saveSchedule, setAdmin, todayStr, useList } from '../data';
 
 const NAV1 = [['inicio', 'Início', 'home-outline'], ['escalas', 'Escalas', 'calendar-outline'], ['redes', 'Áreas', 'git-network-outline'], ['mensagens', 'Mensagens', 'chatbubble-ellipses-outline'], ['ministerio', 'Ministério', 'people-outline']];
@@ -479,7 +480,7 @@ function MemberSheet({ c, member, visible, onClose }: any) {
         </View>
       )}
       {!!err && <Text style={{ color: t.err, marginBottom: 8 }}>{err}</Text>}
-      <View style={{ flexDirection: 'row' }}><Btn title="Salvar" onPress={save} /><Btn kind="ghost" title="Cancelar" onPress={onClose} /></View>
+      <StickyBar><Btn title="Salvar" onPress={save} /><Btn kind="ghost" title="Cancelar" onPress={onClose} /></StickyBar>
     </Sheet>
   );
 }
@@ -828,6 +829,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   const { width } = useWindowDimensions();
   const wide = width >= 1000;
   const [route, setRoute] = useState('inicio');
+  const kb = useKeyboardOpen();
   const [mid, setMid] = useState<string | null>(null);
   const [pick, setPick] = useState(false);
   const [more, setMore] = useState(false);
@@ -915,8 +917,8 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
           <Pressable onPress={() => (ministries.length ? setPick(true) : setAddMin(true))} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.chip, borderRadius: 22, paddingHorizontal: 12, paddingVertical: 8, maxWidth: wide ? 260 : 150 }}>
             <Text numberOfLines={1} style={{ color: t.ink, fontWeight: '600', flexShrink: 1 }}>{ministry?.name || 'Sem ministério'}</Text><Icon name="chevron-down" size={16} style={{ marginLeft: 4 }} />
           </Pressable>
-          <Pressable onPress={() => openSearch()} accessibilityLabel="Buscar" style={{ marginLeft: 10, padding: 4 }}><Icon name="search-outline" size={24} /></Pressable>
-          <Pressable onPress={() => setNotifOpen(true)} accessibilityLabel="Notificações" style={{ marginLeft: 10, padding: 4 }}>
+          <Pressable onPress={() => openSearch()} accessibilityLabel="Buscar" style={{ marginLeft: 6, padding: 10 }}><Icon name="search-outline" size={24} /></Pressable>
+          <Pressable onPress={() => setNotifOpen(true)} accessibilityLabel="Notificações" style={{ marginLeft: 6, padding: 10 }}>
             <Icon name="notifications-outline" size={24} />
             {notifs.length > 0 && <View style={{ position: 'absolute', top: 0, right: 0, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: ALERT_RED, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{notifs.length}</Text></View>}
           </Pressable>
@@ -931,22 +933,23 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
           </Pressable>
         )}
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40, maxWidth: 1000, width: '100%', alignSelf: 'center' }}>
+        <InstallBanner />
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 120, maxWidth: 1000, width: '100%', alignSelf: 'center' }}>
           {needs ? <Empty icon="people-circle-outline" text="Entre ou crie um ministério na tela Início." /> : <Cur {...c} />}
         </ScrollView>
 
         {!wide && (
-          <View style={{ flexDirection: 'row', backgroundColor: t.card, borderTopWidth: 1, borderColor: t.line, paddingBottom: 6 }}>
+          <View style={{ display: kb ? 'none' : 'flex', flexDirection: 'row', backgroundColor: t.card, borderTopWidth: 1, borderColor: t.line, paddingBottom: (Platform.OS === 'web' ? 'max(8px, env(safe-area-inset-bottom))' : 8) as any }}>
             {NAV1.filter((n) => BAR.includes(n[0])).map((n) => {
               const on = route === n[0];
               return (
-                <Pressable key={n[0]} onPress={() => go(n[0])} style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}>
+                <Pressable key={n[0]} onPress={() => go(n[0])} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 56, paddingVertical: 8 }}>
                   <Icon name={on ? n[2].replace('-outline', '') : n[2]} size={22} color={on ? t.ac : t.mut} />
                   <Text style={{ color: on ? t.ac : t.mut, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{n[1]}</Text>
                 </Pressable>
               );
             })}
-            <Pressable onPress={() => setMore(true)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}>
+            <Pressable onPress={() => setMore(true)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 56, paddingVertical: 8 }}>
               <Icon name="menu-outline" size={22} color={t.mut} /><Text style={{ color: t.mut, fontSize: 11, fontWeight: '600', marginTop: 2 }}>Mais</Text>
             </Pressable>
           </View>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ALERT_RED, AlertModal, Btn, Chip, DateField, Icon, Sheet, TextField, useT } from '../ui';
+import { ALERT_RED, AlertModal, Btn, Chip, DateField, Icon, Sheet, StickyBar, TextField, useT } from '../ui';
 import { Member, Network, candidateClashes, candidateWarnings, isBandLabel, endOf, fmtDate, funcs, todayStr } from '../data';
 import { alarm, openUrl } from '../extra';
 
@@ -382,10 +382,10 @@ export function CultoSheet({ c, visible, edit, onClose, nets }: any) {
       </View>
 
       {!!err && <Text style={{ color: t.err, marginVertical: 8 }}>{err}</Text>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
+      <StickyBar>
         <Btn kind={live.length ? 'danger' : 'solid'} icon={live.length ? 'warning' : 'save-outline'} title={busyS ? 'Salvando...' : live.length ? 'Salvar com choque...' : 'Salvar escala'} onPress={save} disabled={busyS} />
         <Btn kind="ghost" title="Cancelar" onPress={onClose} />
-      </View>
+      </StickyBar>
 
       <AlertModal visible={alertOpen} title="CHOQUE DE ESCALA" subtitle={`${live.length} pessoa(s) já estão ocupadas em ${fmtDate(date)}, neste horário.`}
         items={live.map((x: any) => ({ title: x.name, lines: x.items.map((i: any) => `${i.label} · ${i.start}–${i.end}`) }))}

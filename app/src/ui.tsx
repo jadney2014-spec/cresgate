@@ -1,11 +1,28 @@
-import React, { createContext, useContext } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Theme, light } from './theme';
 
 export const ALERT_RED = '#C62828';
 export const ThemeCtx = createContext<Theme>(light);
 export const useT = () => useContext(ThemeCtx);
+// Celular e tablet pequeno: alvos de toque maiores.
+export const useTouch = () => useWindowDimensions().width < 1000;
+
+// Altura ocupada pelo teclado do celular (so no navegador).
+export function useKeyboardInset() {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !(window as any).visualViewport) return;
+    const vv = (window as any).visualViewport;
+    const upd = () => setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    upd();
+    vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd);
+    return () => { vv.removeEventListener('resize', upd); vv.removeEventListener('scroll', upd); };
+  }, []);
+  return inset;
+}
+export const useKeyboardOpen = () => useKeyboardInset() > 120;
 
 export function Icon({ name, size = 20, color, style }: any) {
   const t = useT();
@@ -49,7 +66,7 @@ export function Section({ title, count, link, onLink, icon, children }: any) {
         {!!icon && <Icon name={icon} size={20} color={t.ac} style={{ marginRight: 8 }} />}
         <Text style={{ color: t.ink, fontSize: 18, fontWeight: '700' }}>{title}</Text>
         {count !== undefined && <View style={{ backgroundColor: t.chip, borderRadius: 10, paddingHorizontal: 8, marginLeft: 8 }}><Text style={{ color: t.ink, fontWeight: '700', fontSize: 12 }}>{count}</Text></View>}
-        {!!link && <Pressable onPress={onLink} style={{ marginLeft: 'auto' }}><Text style={{ color: t.ac, fontWeight: '700', fontSize: 13 }}>{link}</Text></Pressable>}
+        {!!link && <Pressable onPress={onLink} hitSlop={12} accessibilityRole="button" style={{ marginLeft: 'auto', minHeight: 40, justifyContent: 'center' }}><Text style={{ color: t.ac, fontWeight: '700', fontSize: 14 }}>{link}</Text></Pressable>}
       </View>
       {children}
     </View>
@@ -58,11 +75,14 @@ export function Section({ title, count, link, onLink, icon, children }: any) {
 
 export function Btn({ title, onPress, kind = 'solid', disabled, small, icon }: any) {
   const t = useT();
+  const touch = useTouch();
   const solid = kind === 'solid';
   const color = solid ? t.acx : kind === 'danger' ? t.err : t.ac;
+  const minH = touch ? (small ? 44 : 48) : (small ? 36 : 42);
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: solid ? t.ac : 'transparent', borderColor: solid ? t.ac : kind === 'danger' ? t.err : t.line, borderWidth: 1, borderRadius: 22, paddingHorizontal: small ? 12 : 18, paddingVertical: small ? 6 : 10, opacity: disabled ? 0.6 : 1, alignSelf: 'flex-start', marginRight: 8, marginTop: 6 }}>
-      {!!icon && <Ionicons name={icon} size={small ? 15 : 18} color={color} style={{ marginRight: 6 }} />}
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={title} hitSlop={4}
+      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: minH, backgroundColor: solid ? t.ac : 'transparent', borderColor: solid ? t.ac : kind === 'danger' ? t.err : t.line, borderWidth: 1, borderRadius: 24, paddingHorizontal: small ? 14 : 20, opacity: disabled ? 0.6 : 1, alignSelf: 'flex-start', marginRight: 8, marginTop: 6 }}>
+      {!!icon && <Ionicons name={icon} size={small ? 16 : 18} color={color} style={{ marginRight: 6 }} />}
       <Text style={{ color, fontWeight: '700', fontSize: small ? 13 : 15 }}>{title}</Text>
     </Pressable>
   );
@@ -75,8 +95,10 @@ export function Pill({ text, color, bg }: any) {
 
 export function Chip({ text, on, onPress, icon }: any) {
   const t = useT();
+  const touch = useTouch();
   return (
-    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: on ? t.ac : t.chip, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} hitSlop={3}
+      style={{ flexDirection: 'row', alignItems: 'center', minHeight: touch ? 44 : 34, backgroundColor: on ? t.ac : t.chip, borderRadius: 22, paddingHorizontal: 14, marginRight: 6, marginBottom: 6 }}>
       {!!icon && <Ionicons name={icon} size={14} color={on ? t.acx : t.ink} style={{ marginRight: 5 }} />}
       <Text style={{ color: on ? t.acx : t.ink, fontWeight: '600', fontSize: 13 }}>{text}</Text>
     </Pressable>
@@ -100,7 +122,7 @@ export function TextField({ label, hint, ...p }: any) {
     <View style={{ marginBottom: 12 }}>
       {!!label && <Text style={{ color: t.mut, fontWeight: '600', marginBottom: 4, fontSize: 13 }}>{label}</Text>}
       <TextInput placeholderTextColor={t.mut} autoCapitalize="none" {...p}
-        style={[{ borderWidth: 1, borderColor: t.line, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, color: t.ink, backgroundColor: t.bg, fontSize: 15 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]} />
+        style={[{ borderWidth: 1, borderColor: t.line, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 12, minHeight: 48, color: t.ink, backgroundColor: t.bg, fontSize: 16 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]} />
       {!!hint && <Text style={{ color: t.mut, fontSize: 12, marginTop: 4 }}>{hint}</Text>}
     </View>
   );
@@ -114,30 +136,92 @@ export function DateField({ label, value, onChange, kind = 'date' }: any) {
       <Text style={{ color: t.mut, fontWeight: '600', marginBottom: 4, fontSize: 13 }}>{label}</Text>
       {React.createElement('input', {
         type: kind, value, onChange: (e: any) => onChange(e.target.value),
-        style: { padding: 10, borderRadius: 14, border: `1px solid ${t.line}`, background: t.bg, color: t.ink, fontSize: 15, width: '100%', boxSizing: 'border-box', colorScheme: t.bg === '#111528' ? 'dark' : 'light' },
+        style: { padding: 12, minHeight: 48, borderRadius: 14, border: `1px solid ${t.line}`, background: t.bg, color: t.ink, fontSize: 16, width: '100%', boxSizing: 'border-box', colorScheme: t.bg === '#111528' ? 'dark' : 'light' },
       })}
     </View>
   );
 }
 
-export function Sheet({ visible, title, onClose, children }: any) {
+// Linha de menu grande (alvo de toque confortavel).
+export function MenuRow({ icon, label, sub, danger, onPress }: any) {
   const t = useT();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(10,14,40,.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-        <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 560, maxHeight: '92%', backgroundColor: t.card, borderRadius: 22, padding: 18 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-            <Text style={{ color: t.ink, fontSize: 20, fontWeight: '700', flex: 1 }}>{title}</Text>
-            <Pressable onPress={onClose} accessibilityLabel="Fechar" style={{ padding: 4 }}><Icon name="close" size={24} /></Pressable>
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
-        </Pressable>
+    <Pressable onPress={onPress} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingVertical: 8, paddingHorizontal: 6, borderBottomWidth: 1, borderColor: t.line }}>
+      <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: t.chip, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}><Ionicons name={icon} size={20} color={danger ? t.err : t.ac} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: danger ? t.err : t.ink, fontWeight: '700', fontSize: 16 }}>{label}</Text>
+        {!!sub && <Text style={{ color: t.mut, fontSize: 12 }}>{sub}</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={t.mut} />
+    </Pressable>
+  );
+}
+
+// Barra de acoes que fica colada no fim da janela enquanto o formulario rola.
+export function StickyBar({ children }: any) {
+  const t = useT();
+  return (
+    <View style={[{ marginTop: 12, paddingTop: 10, paddingBottom: 6, flexDirection: 'row', flexWrap: 'wrap', backgroundColor: t.card, borderTopWidth: 1, borderColor: t.line }, Platform.OS === 'web' ? ({ position: 'sticky', bottom: 0, zIndex: 5 } as any) : null]}>
+      {children}
+    </View>
+  );
+}
+
+// Celular: sobe de baixo (bottom sheet) e fecha arrastando a alca. Computador: janela centralizada.
+export function Sheet({ visible, title, onClose, children }: any) {
+  const t = useT();
+  const { width } = useWindowDimensions();
+  const mobile = width < 700;
+  const inset = useKeyboardInset();
+  const dy = useRef(new Animated.Value(0)).current;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderMove: (_: any, g: any) => { if (g.dy > 0) dy.setValue(g.dy); },
+    onPanResponderRelease: (_: any, g: any) => {
+      if (g.dy > 90) { dy.setValue(0); closeRef.current && closeRef.current(); }
+      else Animated.spring(dy, { toValue: 0, useNativeDriver: false }).start();
+    },
+  })).current;
+
+  useEffect(() => { dy.setValue(0); }, [visible]);
+  // Ao focar um campo, rola ate ele (o teclado nao cobre o que a pessoa digita).
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const h = (e: any) => {
+      const el = e.target;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '')) setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {} }, 320);
+    };
+    document.addEventListener('focusin', h);
+    return () => document.removeEventListener('focusin', h);
+  }, [visible]);
+
+  const bottomPad: any = Platform.OS === 'web' ? 'max(16px, env(safe-area-inset-bottom))' : 16;
+  return (
+    <Modal visible={visible} transparent animationType={mobile ? 'slide' : 'fade'} onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(10,14,40,.55)', justifyContent: mobile ? 'flex-end' : 'center', alignItems: 'center', padding: mobile ? 0 : 16, paddingBottom: (mobile ? 0 : 16) + inset }}>
+        <Animated.View style={{ width: '100%', maxWidth: mobile ? undefined : 560, maxHeight: mobile ? '94%' : '92%', transform: [{ translateY: dy }] } as any}>
+          <Pressable onPress={() => {}} style={{ flexShrink: 1, backgroundColor: t.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: mobile ? 0 : 24, borderBottomRightRadius: mobile ? 0 : 24, paddingHorizontal: 18, paddingTop: mobile ? 0 : 18, paddingBottom: mobile ? bottomPad : 18 } as any}>
+            {mobile && (
+              <View {...pan.panHandlers} accessibilityLabel="Arraste para baixo para fechar" style={{ alignItems: 'center', paddingVertical: 10 }}>
+                <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: t.line }} />
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ color: t.ink, fontSize: 20, fontWeight: '700', flex: 1 }}>{title}</Text>
+              <Pressable onPress={onClose} accessibilityLabel="Fechar" accessibilityRole="button" hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={26} /></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>{children}</ScrollView>
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
 }
 
-// Alerta de choque: janela vermelha que não fecha ao tocar fora; exige uma decisão.
+// Alerta de choque: janela vermelha que nao fecha ao tocar fora; exige uma decisao.
 export function AlertModal({ visible, title, subtitle, items, confirmText, cancelText, onCancel, onConfirm }: any) {
   const t = useT();
   return (
