@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import {
-  GoogleAuthProvider, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
   signInWithEmailAndPassword, signInWithPopup, updateProfile,
 } from 'firebase/auth';
 import { auth } from '../firebase';
@@ -108,6 +108,7 @@ export default function AuthScreen({ theme: t, isDark, onToggle }: Props) {
       if (senha !== senha2) { setMsg({ ok: false, text: 'As senhas não conferem.' }); return; }
       const c = await createUserWithEmailAndPassword(auth, email.trim(), senha);
       await updateProfile(c.user, { displayName: nome.trim() });
+      await sendEmailVerification(c.user).catch(() => {});
     } else {
       await sendPasswordResetEmail(auth, email.trim());
       return 'Enviamos um link de recuperação para o seu e-mail.';

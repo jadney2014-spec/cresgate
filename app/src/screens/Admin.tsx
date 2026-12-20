@@ -93,7 +93,7 @@ function Form({ c, editing, onDone }: any) {
     <Card>
       <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800', marginBottom: 12 }}>{editing ? `Editar: ${editing.name}` : 'Cadastrar novo membro'}</Text>
       <TextField label="Nome completo *" value={f.name} onChangeText={set('name')} autoCapitalize="words" />
-      <TextField label="E-mail" value={f.email} onChangeText={set('email')} keyboardType="email-address" hint="Quando a pessoa entrar no app com este e-mail, ela é ligada a este cadastro automaticamente." />
+      <TextField label="E-mail" value={f.email} onChangeText={set('email')} keyboardType="email-address" hint="Obrigatório para a pessoa acessar o app: ela cria a conta com este e-mail, confirma o e-mail e entra automaticamente." />
       <TextField label="Telefone / WhatsApp" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
       <DateField label="Data de nascimento" value={f.bday} onChange={set('bday')} />
       <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Estado civil</Text>
@@ -275,7 +275,7 @@ export default function Admin(c: any) {
             <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800', marginBottom: 10 }}>Dados do ministério</Text>
             <TextField label="Nome" value={name} onChangeText={setName} autoCapitalize="words" />
             <Btn icon="save-outline" title="Salvar nome" onPress={rename} />
-            <Text style={{ color: t.mut, marginTop: 14, fontSize: 13 }}>Código de convite (renovável; o link também usa este código):</Text>
+            <Text style={{ color: t.mut, marginTop: 14, fontSize: 13 }}>Código de convite antigo (não é mais necessário: o acesso agora é pelo e-mail cadastrado):</Text>
             <Text selectable style={{ color: t.ac, fontWeight: '700', marginVertical: 4 }}>{c.ministry.inviteCode || 'ainda não gerado'}</Text>
             {Platform.OS === 'web' && <Btn small kind="ghost" icon="copy-outline" title={copied ? 'Copiado ✓' : 'Copiar código'} onPress={copy} />}
             <Btn small icon="refresh-outline" title={c.ministry.inviteCode ? 'Renovar código' : 'Gerar código'} onPress={renewInvite} />

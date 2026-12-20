@@ -155,28 +155,35 @@ export async function createMinistry(user: User, name: string) {
   return ref.id;
 }
 
-export async function joinMinistry(user: User, code: string) {
-  const c = code.trim();
-  if (!c || c.includes('/')) throw new Error('Digite o código do convite.');
-  let inv: any;
-  try { inv = await getDoc(doc(db, 'invites', c)); } catch { throw new Error('Não foi possível validar o código. Tente de novo.'); }
-  if (!inv.exists()) throw new Error('Código inválido ou revogado. Peça um novo convite ao administrador.');
-  const id = inv.data().ministryId as string;
-  const ref = doc(db, 'ministries', id);
-  try { await updateDoc(ref, { memberUids: arrayUnion(user.uid), joinCode: c }); }
-  catch (e: any) {
-    if (e?.code === 'permission-denied') throw new Error('Não foi possível entrar. Se você já participa deste ministério, ele já está na sua lista; senão, peça um novo convite.');
-    throw e;
+export async function joinRegistered(user: User, known: string[] = [], force = false): Promise<string[]> {
+  const email = emailOf(user);
+  if (!email || !user.emailVerified) return [];
+  const snap = await getDocs(query(collection(db, 'allowedEmails'), where('email', '==', email)));
+  const joined: string[] = [];
+  for (const d of snap.docs) {
+    const a: any = d.data();
+    const mid = a.ministryId as string;
+    if (!mid || known.includes(mid)) continue;
+    if (!force) { try { if (localStorage.getItem('cresgate-left-' + mid) === '1') continue; } catch {} }
+    try { localStorage.removeItem('cresgate-left-' + mid); } catch {}
+    try {
+      await updateDoc(doc(db, 'ministries', mid), { memberUids: arrayUnion(user.uid) });
+      if (a.memberId) await updateDoc(doc(db, 'ministries', mid, 'members', a.memberId), { uid: user.uid }).catch(() => {});
+      joined.push(mid);
+    } catch {}
   }
-  const col = collection(db, 'ministries', id, 'members');
-  const found = await getDocs(query(col, where('email', '==', emailOf(user))));
-  const free = found.docs.find((d) => !d.data().uid);
-  if (free) await updateDoc(free.ref, { uid: user.uid });
-  else await addDoc(col, { name: user.displayName || user.email || 'Membro', role: 'Membro', funcoes: [], networkIds: [], email: emailOf(user), phone: '', bday: '', uid: user.uid, createdAt: serverTimestamp() });
-  return id;
+  return joined;
+}
+
+export async function joinMinistry(user: User, _code: string) {
+  if (!user.emailVerified) throw new Error('Confirme o seu e-mail primeiro (enviamos um link para a sua caixa de entrada) e tente de novo.');
+  const ids = await joinRegistered(user, [], true);
+  if (!ids.length) throw new Error('Não encontramos o cadastro deste e-mail. Se você já participa, ele já está na sua lista; senão, peça à liderança para cadastrar o seu e-mail.');
+  return ids[0];
 }
 
 export async function leaveMinistry(min: Ministry, uid: string) {
+  try { localStorage.setItem('cresgate-left-' + min.id, '1'); } catch {}
   const isAdm = leadersOf(min).includes(uid);
   await updateDoc(doc(db, 'ministries', min.id), isAdm
     ? { memberUids: arrayRemove(uid), leaderUids: leadersOf(min).filter((x) => x !== uid) }

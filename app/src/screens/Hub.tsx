@@ -6,7 +6,7 @@ import { ALERT_RED, Avatar, Btn, Card, Chip, Empty, Icon, Pill, Section, Sheet, 
 import { Member, Network, Notice, SUGGESTED_NETWORKS, Schedule, bySched, createMinistry, createSuggestedNetworks, daysUntil, deleteNetwork, fmtDate, funcs, joinMinistry, muid, saveNetwork, todayStr } from '../data';
 import { ScheduleCard } from './Escalas';
 import { AppsBadge } from './LinkCadastro';
-import { addDays, confirmar, emit, first, inviteLink, netColor, openUrl, readFlag, setAction, setFlag, statusOf, toast } from '../extra';
+import { addDays, confirmar, emit, first, inviteLink, netColor, siteOrigin, openUrl, readFlag, setAction, setFlag, statusOf, toast } from '../extra';
 
 const norm = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const WK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -54,11 +54,11 @@ function AddMinistry({ c, visible, onClose }: any) {
   return (
     <Sheet visible={visible} title="Adicionar ministério" onClose={onClose}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
-        <Chip text="Entrar com código" on={tab === 'join'} onPress={() => setTab('join')} />
+        <Chip text="Entrar na minha igreja" on={tab === 'join'} onPress={() => setTab('join')} />
         <Chip text="Criar novo" on={tab === 'new'} onPress={() => setTab('new')} />
       </View>
       {tab === 'new' ? <TextField label="Nome do ministério" value={name} onChangeText={setName} placeholder="Ex.: Comunidade Cristã Resgate" autoCapitalize="words" />
-        : <TextField label="Código do ministério" value={code} onChangeText={setCode} placeholder="Cole o código enviado pelo administrador" />}
+        : <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>Use o mesmo e-mail que a liderança cadastrou para você. Se ele estiver cadastrado e confirmado, você entra direto.</Text>}
       {!!err && <Text style={{ color: t.err, marginBottom: 8 }}>{err}</Text>}
       <Btn title={busy ? 'Salvando...' : tab === 'new' ? 'Criar ministério' : 'Entrar'} onPress={go} disabled={busy} />
     </Sheet>
@@ -500,8 +500,8 @@ export function GlobalLayer({ c }: any) {
   const none = !!n && !people.length && !scheds.length && !nets.length && !nots.length;
   const close = (fn: () => void) => () => { setSearch(false); fn(); };
 
-  const link = c.ministry?.inviteCode ? inviteLink(c.ministry.inviteCode) : '';
-  const wa = c.ministry ? `Olá! 🙏 Você foi convidado(a) para o ministério *${c.ministry.name}*.\n\nAbra o link, crie sua conta (ou entre) e pronto:\n${link}` : '';
+  const link = c.ministry ? siteOrigin() : '';
+  const wa = c.ministry ? `Olá! 🙏 Você foi convidado(a) para o ministério *${c.ministry.name}*.\n\nAbra o link, crie sua conta com o MESMO e-mail que você informou no seu cadastro, confirme o e-mail e pronto:\n${link}` : '';
   const copy = (what: string, text: string) => { try { (navigator as any).clipboard.writeText(text); setCopied(what); setFlag('invited'); setTimeout(() => setCopied(''), 1800); } catch {} };
 
   const items: any[] = ([
@@ -556,14 +556,14 @@ export function GlobalLayer({ c }: any) {
       <Sheet visible={invite && !!c.ministry} title="Convidar para o ministério" onClose={() => setInvite(false)}>
         {c.isAdmin ? (
           <View>
-            <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>Mande este link. A pessoa abre, cria a conta (ou entra) e já cai no ministério “{c.ministry?.name}”. Se você cadastrou o e-mail dela antes, ela é ligada ao cadastro automaticamente.</Text>
+            <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>Antes de convidar, cadastre a pessoa com o e-mail dela (em Administração). Depois mande este link: ela cria a conta com ESSE e-mail, confirma o e-mail e entra em “{c.ministry?.name}” automaticamente. Quem não estiver cadastrado não entra, mesmo com o link.</Text>
             <View style={{ backgroundColor: t.chip, borderRadius: 14, padding: 12 }}><Text selectable style={{ color: t.ac, fontWeight: '700' }}>{link || 'Nenhum código ativo. Gere um em Administração > Ministério.'}</Text></View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 }}>
               <Btn icon="logo-whatsapp" title="Enviar no WhatsApp" onPress={() => { if (!link) return; setFlag('invited'); openUrl('https://wa.me/?text=' + encodeURIComponent(wa)); }} />
               {Platform.OS === 'web' && <Btn kind="ghost" icon="copy-outline" title={copied === 'l' ? 'Copiado ✓' : 'Copiar link'} onPress={() => copy('l', link)} />}
               {Platform.OS === 'web' && <Btn kind="ghost" icon="key-outline" title={copied === 'c' ? 'Copiado ✓' : 'Copiar só o código'} onPress={() => copy('c', c.ministry.inviteCode || '')} />}
             </View>
-            <Text style={{ color: t.mut, fontSize: 12, marginTop: 10 }}>Atenção: quem tiver o link entra como membro. Envie só para quem faz parte da igreja.</Text>
+            <Text style={{ color: t.mut, fontSize: 12, marginTop: 10 }}>Mesmo com o link, só entra quem estiver cadastrado com e-mail confirmado.</Text>
           </View>
         ) : <Text style={{ color: t.mut }}>Só administradores enviam convites.</Text>}
       </Sheet>

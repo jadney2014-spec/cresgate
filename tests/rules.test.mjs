@@ -1,11 +1,12 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 
 let env;
 const M = 'ministries/m1';
 const as = (uid) => env.authenticatedContext(uid).firestore();
+const asE = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 const ALL = ['admin', 'lider', 'membro'];
 
@@ -21,15 +22,16 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, M), { name: 'Igreja Teste', ownerId: 'admin', memberUids: ALL, leaderUids: ['admin'], inviteCode: 'code1' });
+    await setDoc(doc(db, M), { name: 'Igreja Teste', ownerId: 'admin', memberUids: ALL, leaderUids: ['admin'] });
     await setDoc(doc(db, 'ministries/m2'), { name: 'Outra', ownerId: 'x', memberUids: ['x'], leaderUids: ['x'] });
     await setDoc(doc(db, 'invites/code1'), { ministryId: 'm1', createdBy: 'admin' });
-    await setDoc(doc(db, 'invites/outro2'), { ministryId: 'm2', createdBy: 'x' });
+    await setDoc(doc(db, 'allowedEmails/m1__novo@teste.com'), { ministryId: 'm1', email: 'novo@teste.com', memberId: 'md_novo' });
     await setDoc(doc(db, M + '/networks/n1'), { name: 'Jovens', leaderUids: ['lider'] });
     await setDoc(doc(db, M + '/networks/n2'), { name: 'Louvor', leaderUids: [] });
     await setDoc(doc(db, M + '/members/md_admin'), { name: 'Admin', uid: 'admin', email: 'admin@teste.com' });
     await setDoc(doc(db, M + '/members/md_lider'), { name: 'Lider', uid: 'lider', email: 'lider@teste.com' });
     await setDoc(doc(db, M + '/members/md_membro'), { name: 'Membro', uid: 'membro', email: 'membro@teste.com', phone: '' });
+    await setDoc(doc(db, M + '/members/md_novo'), { name: 'Novo', email: 'novo@teste.com' });
     await setDoc(doc(db, M + '/private/md_membro'), { address: 'Rua A', notes: 'obs A' });
     await setDoc(doc(db, M + '/private/md_lider'), { address: 'Rua B' });
     await setDoc(doc(db, M + '/schedules/s1'), { title: 'Culto', date: '2099-01-01', start: '18:00', end: '20:00', memberIds: ['md_membro'], networkId: 'n1', conf: {} });
@@ -76,38 +78,58 @@ test('so administrador apaga o ministerio', async () => {
 test('membro NAO vira lider', async () => {
   await assertFails(updateDoc(doc(as('membro'), M), { leaderUids: ['admin', 'membro'] }));
 });
-
-// ---------- Convites ----------
 test('estranho NAO le o documento do ministerio nem sabendo o ID', async () => {
   await assertFails(getDoc(doc(as('estranho'), M)));
   await assertFails(getDoc(doc(anon(), M)));
 });
-test('entrar SEM convite valido e bloqueado (sem codigo, codigo inexistente ou de outro ministerio)', async () => {
-  const novos = [...ALL, 'estranho'];
-  await assertFails(updateDoc(doc(as('estranho'), M), { memberUids: novos }));
-  await assertFails(updateDoc(doc(as('estranho'), M), { memberUids: novos, joinCode: 'nao-existe' }));
-  await assertFails(updateDoc(doc(as('estranho'), M), { memberUids: novos, joinCode: 'outro2' }));
+
+// ---------- Entrada so para cadastrados ----------
+test('entrar exige cadastro previo + e-mail verificado', async () => {
+  const plus = (u) => [...ALL, u];
+  await assertFails(updateDoc(doc(asE('estranho', 'estranho@teste.com'), M), { memberUids: plus('estranho') }));
+  await assertFails(updateDoc(doc(asE('novo', 'novo@teste.com', false), M), { memberUids: plus('novo') }));
+  await assertFails(updateDoc(doc(as('novo'), M), { memberUids: plus('novo') }));
+  await assertFails(updateDoc(doc(asE('novo', 'novo@teste.com'), 'ministries/m2'), { memberUids: ['x', 'novo'] }));
+  await assertFails(updateDoc(doc(asE('novo', 'novo@teste.com'), M), { memberUids: [...plus('novo'), 'amigo'] }));
+  await assertFails(updateDoc(doc(asE('novo', 'novo@teste.com'), M), { memberUids: plus('novo'), leaderUids: ['novo'] }));
+  await assertFails(updateDoc(doc(asE('estranho', 'estranho@teste.com'), M), { memberUids: plus('estranho'), joinCode: 'code1' }));
+  await assertSucceeds(updateDoc(doc(asE('novo', 'novo@teste.com'), M), { memberUids: plus('novo') }));
 });
-test('entrar COM convite valido funciona, mas sem virar lider nem trazer outra pessoa junto', async () => {
-  const novos = [...ALL, 'estranho'];
-  await assertFails(updateDoc(doc(as('estranho'), M), { memberUids: novos, joinCode: 'code1', leaderUids: ['estranho'] }));
-  await assertFails(updateDoc(doc(as('estranho'), M), { memberUids: [...novos, 'amigo'], joinCode: 'code1' }));
-  await assertSucceeds(updateDoc(doc(as('estranho'), M), { memberUids: novos, joinCode: 'code1' }));
+test('apos entrar, so liga o proprio cadastro e NAO cria cadastro novo nem troca e-mail', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await updateDoc(doc(ctx.firestore(), M), { memberUids: [...ALL, 'novo'] }); });
+  const db = asE('novo', 'novo@teste.com');
+  await assertFails(updateDoc(doc(db, M + '/members/md_lider'), { uid: 'novo' }));
+  await assertFails(setDoc(doc(db, M + '/members/md_extra'), { name: 'Extra', uid: 'novo' }));
+  await assertSucceeds(updateDoc(doc(db, M + '/members/md_novo'), { uid: 'novo' }));
+  await assertFails(updateDoc(doc(db, M + '/members/md_novo'), { email: 'outro@teste.com' }));
 });
-test('convite revogado (apagado) deixa de funcionar', async () => {
-  await assertSucceeds(deleteDoc(doc(as('admin'), 'invites/code1')));
-  await assertFails(updateDoc(doc(as('estranho'), M), { memberUids: [...ALL, 'estranho'], joinCode: 'code1' }));
+test('estranho NAO cria cadastro de membro por conta propria', async () => {
+  await assertFails(setDoc(doc(as('estranho'), M + '/members/x'), { name: 'X', uid: 'estranho' }));
 });
-test('convites: so administrador cria e apaga; le-se so com o codigo, sem listar', async () => {
+test('allowedEmails: administrador gerencia; pessoa le so o proprio; ninguem mais', async () => {
+  const adm = as('admin');
+  const ok = (id, email, mid = 'm1') => ({ ministryId: mid, email, memberId: 'x', createdAt: serverTimestamp() });
+  await assertSucceeds(setDoc(doc(adm, 'allowedEmails/m1__maria@teste.com'), ok('', 'maria@teste.com')));
+  await assertFails(setDoc(doc(adm, 'allowedEmails/m1__errado@teste.com'), ok('', 'outro@teste.com')));
+  await assertFails(setDoc(doc(adm, 'allowedEmails/m1__MAIUSC@teste.com'), ok('', 'MAIUSC@teste.com')));
+  await assertFails(setDoc(doc(adm, 'allowedEmails/m2__a@teste.com'), ok('', 'a@teste.com', 'm2')));
+  await assertFails(setDoc(doc(as('membro'), 'allowedEmails/m1__b@teste.com'), ok('', 'b@teste.com')));
+  await assertSucceeds(getDocs(query(collection(asE('novo', 'novo@teste.com'), 'allowedEmails'), where('email', '==', 'novo@teste.com'))));
+  await assertFails(getDocs(query(collection(asE('novo', 'novo@teste.com', false), 'allowedEmails'), where('email', '==', 'novo@teste.com'))));
+  await assertFails(getDocs(query(collection(asE('estranho', 'estranho@teste.com'), 'allowedEmails'), where('email', '==', 'novo@teste.com'))));
+  await assertFails(getDocs(collection(asE('novo', 'novo@teste.com'), 'allowedEmails')));
+  await assertSucceeds(getDocs(query(collection(adm, 'allowedEmails'), where('ministryId', '==', 'm1'))));
+  await assertFails(getDocs(query(collection(as('membro'), 'allowedEmails'), where('ministryId', '==', 'm1'))));
+  await assertFails(deleteDoc(doc(as('membro'), 'allowedEmails/m1__novo@teste.com')));
+  await assertSucceeds(deleteDoc(doc(adm, 'allowedEmails/m1__novo@teste.com')));
+});
+test('convites antigos: so administrador cria e apaga; le-se so com o codigo, sem listar', async () => {
   await assertFails(setDoc(doc(as('membro'), 'invites/novo'), { ministryId: 'm1' }));
   await assertSucceeds(setDoc(doc(as('admin'), 'invites/novo'), { ministryId: 'm1', createdBy: 'admin' }));
   await assertFails(deleteDoc(doc(as('membro'), 'invites/novo')));
   await assertSucceeds(getDoc(doc(as('estranho'), 'invites/code1')));
   await assertFails(getDocs(collection(as('estranho'), 'invites')));
   await assertFails(setDoc(doc(as('admin'), 'invites/invasor'), { ministryId: 'm2' }));
-});
-test('estranho NAO cria cadastro de membro por conta propria', async () => {
-  await assertFails(setDoc(doc(as('estranho'), M + '/members/x'), { name: 'X', uid: 'estranho' }));
 });
 
 // ---------- Dados privados ----------
@@ -150,7 +172,6 @@ test('adminSettings: so administrador le e grava', async () => {
   await assertSucceeds(setDoc(doc(as('admin'), M + '/adminSettings/registration'), { code: 'x' }));
   await assertSucceeds(getDoc(doc(as('admin'), M + '/adminSettings/registration')));
 });
-import { Timestamp, serverTimestamp } from 'firebase/firestore';
 
 test('cadastro por link: so envia com link ativo, valido e do mesmo ministerio', async () => {
   const dia = 864e5;
@@ -179,7 +200,6 @@ test('cadastro por link: so envia com link ativo, valido e do mesmo ministerio',
   const sem = ok('lk1'); delete sem.phone;
   await assertFails(addDoc(col, sem));
 });
-
 test('cadastro por link: so administrador le e apaga solicitacoes; link se le so com o codigo', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();

@@ -115,7 +115,7 @@ export default function Cadastro({ code }: { code: string }) {
 
             <Card>
               <Text style={{ color: t.ink, fontWeight: '800', marginBottom: 8 }}>Opcional</Text>
-              <TextField label="E-mail" value={f.email} onChangeText={set('email')} keyboardType="email-address" hint="Com o mesmo e-mail você poderá entrar no app depois." />
+              <TextField label="E-mail" value={f.email} onChangeText={set('email')} keyboardType="email-address" hint="Necessário para acessar o app. Sem e-mail você fica cadastrado, mas não consegue entrar no app." />
               <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Estado civil</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>{CIVIL.map((x) => <Chip key={x} text={x} on={f.civil === x} onPress={() => set('civil')(f.civil === x ? '' : x)} />)}</View>
               <Text style={{ color: t.mut, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>Batizado(a)?</Text>

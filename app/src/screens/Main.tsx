@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Admin from './Admin';
+import { AccessCard, useAllowedSync, useAutoJoin } from '../access';
 import { InstallBanner } from '../Install';
 import { setRuleCtx } from '../data';
 import { HomeV2, RedesV2, Relatorios, GlobalLayer, NavBadge } from './Hub';
@@ -147,11 +148,11 @@ function MinistrySheet({ c, visible, onClose }: any) {
   return (
     <Sheet visible={visible} title="Adicionar ministério" onClose={onClose}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
-        <Chip text="Entrar com código" on={tab === 'join'} onPress={() => setTab('join')} />
+        <Chip text="Entrar na minha igreja" on={tab === 'join'} onPress={() => setTab('join')} />
         <Chip text="Criar novo" on={tab === 'new'} onPress={() => setTab('new')} />
       </View>
       {tab === 'new' ? <TextField label="Nome do ministério" value={name} onChangeText={setName} placeholder="Ex.: Comunidade Cristã Resgate" autoCapitalize="words" />
-        : <TextField label="Código do ministério" value={code} onChangeText={setCode} placeholder="Cole o código enviado pelo administrador" hint="O administrador encontra o código na tela Ministério." />}
+        : <Text style={{ color: t.mut, fontSize: 13, marginBottom: 8 }}>Use o mesmo e-mail que a liderança cadastrou para você. Se ele estiver cadastrado e confirmado, você entra direto.</Text>}
       {!!err && <Text style={{ color: t.err, marginBottom: 8 }}>{err}</Text>}
       <View style={{ flexDirection: 'row' }}><Btn title={busy ? 'Salvando...' : tab === 'new' ? 'Criar ministério' : 'Entrar'} onPress={submit} disabled={busy} /></View>
     </Sheet>
@@ -854,6 +855,8 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   const email = emailOf(user);
   const me = members.find((m) => m.uid === user.uid) || members.find((m) => m.id === user.uid) || members.find((m) => !!m.email && m.email.toLowerCase() === email);
   const isAdmin = !!ministry && leadersOf(ministry).includes(user.uid);
+  useAllowedSync(ministry ? ministry.id : null, isAdmin);
+  const acc = useAutoJoin(user, ministries, (jid: string) => setMid(jid));
   const canManage = (nid?: string) => isAdmin || (!!nid && (networks.find((n) => n.id === nid)?.leaderUids || []).includes(user.uid));
 
   // Liga o cadastro feito pelo administrador à conta, pelo e-mail.
@@ -934,6 +937,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
         )}
 
         <InstallBanner />
+        <AccessCard acc={acc} user={user} />
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 120, maxWidth: 1000, width: '100%', alignSelf: 'center' }}>
           {needs ? <Empty icon="people-circle-outline" text="Entre ou crie um ministério na tela Início." /> : <Cur {...c} />}
         </ScrollView>
