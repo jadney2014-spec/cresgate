@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { collection, deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, MenuRow, StickyBar, TextField, useT } from '../ui';
+import { ALERT_RED, AlertModal, Avatar, Btn, Card, Chip, DateField, Empty, Icon, Pill, Sheet, MenuRow, StickyBar, SegTabs, TextField, useT } from '../ui';
 import { Clash, Member, Network, Schedule, bySched, candidateClashes, candidateWarnings, daysUntil, endOf, fmtDate, funcs, muid, todayStr } from '../data';
 import { addDays, alarm, confirmar, downloadIcs, first, inviteText, netColor, openUrl, scheduleLink, shareText, statusOf, takeAction, shareNative, waLink } from '../extra';
 import { CultoSheet, CultoSummary, cultoText, roleLine } from './Culto';
@@ -308,6 +308,12 @@ export function Escalas(c: any) {
     if (a === 'nova' && canCreate) openForm();
     if (a === 'culto' && canCreate) { setCultoEdit(null); setCultoOpen(true); }
   }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const h = () => { if (canCreate) openForm(); };
+    window.addEventListener('cresgate-newsched', h);
+    return () => window.removeEventListener('cresgate-newsched', h);
+  });
   const dates = repeat && !edit ? Array.from({ length: weeks }, (_, i) => addDays(date, 7 * i)) : [date];
   const save = () => {
     setErr('');
@@ -326,8 +332,10 @@ export function Escalas(c: any) {
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-        <Chip text="Próximas" on={tab === 'up'} onPress={() => setTab('up')} />
-        <Chip text="Anteriores" on={tab === 'past'} onPress={() => setTab('past')} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', width: '100%', marginBottom: 8 }}>
+          <View style={{ flex: 1, minWidth: 240 }}><SegTabs value={tab} onChange={(v: string) => setTab(v as any)} items={[['up', 'Próximas'], ['past', 'Anteriores']]} /></View>
+          <Pressable onPress={() => c.go('panorama')} accessibilityRole="button" style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}><Icon name="grid-outline" size={18} color={t.ac} /><Text style={{ color: t.ac, fontWeight: '800', marginLeft: 6 }}>Panorama</Text></Pressable>
+        </View>
         <Chip icon="person-outline" text="Só as minhas" on={mineOnly} onPress={() => setMineOnly(!mineOnly)} />
         {canCreate && <View style={{ marginLeft: 'auto', flexDirection: 'row', flexWrap: 'wrap' }}><Btn icon="sparkles-outline" title="Escala do culto" onPress={() => { setCultoEdit(null); setCultoOpen(true); }} /><Btn kind="ghost" icon="add" title="Nova escala" onPress={() => openForm()} /></View>}
       </View>
@@ -339,7 +347,7 @@ export function Escalas(c: any) {
       )}
       {!canCreate && <Text style={{ color: t.mut, marginVertical: 8 }}>Só administradores e líderes de área criam escalas. Você confirma sua presença nas suas.</Text>}
       <View style={{ height: 10 }} />
-      {shown.length === 0 ? <Empty icon="calendar-clear-outline" text={tab === 'up' ? 'Nenhuma escala próxima.' : 'Nenhuma escala anterior.'} /> : shown.map((s: Schedule) => <ScheduleCard key={s.id} s={s} c={c} onEdit={(x: any) => (x.kind === 'culto' ? (setCultoEdit(x), setCultoOpen(true)) : openForm(x))} onDup={(x: any) => (x.kind === 'culto' ? (setCultoEdit({ ...x, id: undefined, __dup: true, date: addDays(x.date, 7) }), setCultoOpen(true)) : openForm(x, true))} />)}
+      {shown.length === 0 ? <Empty title={tab === 'up' ? 'Lista vazia.' : 'Nada por aqui.'} icon="calendar-outline" text={tab === 'up' ? (canCreate ? 'Para cadastrar uma escala, toque no botão + Escala.' : 'Quando você for escalado, a escala aparece aqui.') : 'As escalas que já passaram aparecem aqui.'} /> : shown.map((s: Schedule) => <ScheduleCard key={s.id} s={s} c={c} onEdit={(x: any) => (x.kind === 'culto' ? (setCultoEdit(x), setCultoOpen(true)) : openForm(x))} onDup={(x: any) => (x.kind === 'culto' ? (setCultoEdit({ ...x, id: undefined, __dup: true, date: addDays(x.date, 7) }), setCultoOpen(true)) : openForm(x, true))} />)}
 
       <Sheet visible={open} title={edit ? 'Editar escala' : 'Nova escala'} onClose={() => setOpen(false)}>
         {liveSel.length > 0 && (

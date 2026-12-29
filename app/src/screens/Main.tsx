@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Admin from './Admin';
+import { Fab } from '../ui';
+import { MinisterioV2 } from './Ministerio2';
+import { MensagensV2 } from './Mensagens2';
 import { AccessCard, useAllowedSync, useAutoJoin } from '../access';
 import { InstallBanner } from '../Install';
 import { setRuleCtx } from '../data';
@@ -880,18 +883,22 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
   useEffect(() => { notifyNew(notifs); }, [notifs.map((n) => n.key).join('|')]);
   const go = (r: string) => { setRoute(r); setMore(false); };
   const openProfile = (pid?: string | null) => { setProfileId(pid || null); setRoute('perfil'); setMore(false); };
-  const c: any = { rules: rulesDoc, rsvps, notifs, seen, setSeen, user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
-  const screens: any = { inicio: HomeV2, escalas: Escalas, redes: RedesV3, mensagens: Mensagens, ministerio: Ministerio, perfil: Perfil, visao: VisaoV2, avisos: Avisos, indisp: Indisp, panorama: Relatorios, aniversarios: Aniversarios, admin: Admin, calendario: Calendario, config: Config };
+  const c: any = { hideFab: route === 'escalas', rules: rulesDoc, rsvps, notifs, seen, setSeen, user, ministry, ministries, members, networks, schedules, notices, unavs, me, isAdmin, canManage, clashes, go, select: setMid, isDark, onToggle, openProfile, profileId, netFilter, setNetFilter, showClashes: () => setClashOpen(true) };
+  const screens: any = { inicio: HomeV2, escalas: Escalas, redes: RedesV3, mensagens: MensagensV2, ministerio: MinisterioV2, perfil: Perfil, visao: VisaoV2, avisos: Avisos, indisp: Indisp, panorama: Relatorios, aniversarios: Aniversarios, admin: Admin, calendario: Calendario, config: Config };
   const Cur = screens[route] || Home;
   const needs = !ministry && !['inicio', 'config'].includes(route);
   const display = user.displayName || user.email || '';
 
   const Item = ({ k, label, icon }: any) => {
     const on = route === k;
+    const grp = NAV1.some((x) => x[0] === k);
     return (
-      <Pressable onPress={() => go(k)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? t.ac : 'transparent' }}>
-        <Icon name={icon} size={20} color={on ? t.acx : t.ink} style={{ width: 30 }} />
-        <Text style={{ color: on ? t.acx : t.ink, fontWeight: '600' }}>{label}</Text><NavBadge k={k} c={c} />
+      <Pressable onPress={() => go(k)} accessibilityRole="button" accessibilityState={{ selected: on }}
+        style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 24, backgroundColor: on ? t.soft : 'transparent', marginBottom: 2 }}>
+        <Icon name={on ? String(icon).replace('-outline', '') : icon} size={22} color={on ? t.ac : t.ink} style={{ width: 32 }} />
+        <Text style={{ color: t.ink, fontWeight: on ? '800' : '600', flex: 1 }}>{label}</Text>
+        <NavBadge k={k} c={c} />
+        {grp && <Icon name="chevron-forward" size={16} color={t.mut} />}
       </Pressable>
     );
   };
@@ -916,9 +923,9 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
 
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: wide ? 'transparent' : t.card, borderBottomWidth: wide ? 0 : 1, borderColor: t.line }}>
-          <Text style={{ color: t.ink, fontSize: 22, fontWeight: '800', flex: 1 }} numberOfLines={1}>{TITLES[route]}</Text>
+          <Text style={{ color: t.ink, fontSize: 22, fontWeight: '800', flex: 1, textAlign: wide ? 'center' : 'left' }} numberOfLines={1}>{TITLES[route]}</Text>
           <Pressable onPress={() => (ministries.length ? setPick(true) : setAddMin(true))} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.chip, borderRadius: 22, paddingHorizontal: 12, paddingVertical: 8, maxWidth: wide ? 260 : 150 }}>
-            <Text numberOfLines={1} style={{ color: t.ink, fontWeight: '600', flexShrink: 1 }}>{ministry?.name || 'Sem ministério'}</Text><Icon name="chevron-down" size={16} style={{ marginLeft: 4 }} />
+            {!!ministry && <Avatar name={ministry.name} size={28} />}<Text numberOfLines={1} style={{ color: t.ink, fontWeight: '600', flexShrink: 1 }}>{ministry?.name || 'Sem ministério'}</Text><Icon name="chevron-down" size={16} style={{ marginLeft: 4 }} />
           </Pressable>
           <Pressable onPress={() => openSearch()} accessibilityLabel="Buscar" style={{ marginLeft: 6, padding: 10 }}><Icon name="search-outline" size={24} /></Pressable>
           <Pressable onPress={() => setNotifOpen(true)} accessibilityLabel="Notificações" style={{ marginLeft: 6, padding: 10 }}>
@@ -986,6 +993,7 @@ export default function Main({ user, isDark, onToggle }: { user: User; isDark: b
         )}
       </Sheet>
       <NotifSheet c={c} visible={notifOpen} onClose={() => setNotifOpen(false)} />
+      {route === 'escalas' && !!ministry && (isAdmin || networks.some((n) => (n.leaderUids || []).includes(user.uid))) && <Fab label="Escala" onPress={() => { if (Platform.OS === 'web') window.dispatchEvent(new Event('cresgate-newsched')); }} />}
       <GlobalLayer c={c} />
       <MinistrySheet c={c} visible={addMin} onClose={() => setAddMin(false)} />
     </View>

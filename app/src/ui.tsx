@@ -55,7 +55,7 @@ export function Avatar({ name, size = 36, check, warn }: { name: string; size?: 
 
 export function Card({ children, style }: any) {
   const t = useT();
-  return <View style={[{ backgroundColor: t.card, borderColor: t.line, borderWidth: 1, borderRadius: 18, padding: 16, marginBottom: 12 }, style]}>{children}</View>;
+  return <View style={[{ backgroundColor: t.card, borderColor: t.line, borderWidth: 1, borderRadius: 22, padding: 16, marginBottom: 12 }, (Platform.OS === 'web' ? { boxShadow: '0 1px 3px rgba(20,30,70,.07)' } : null) as any, style]}>{children}</View>;
 }
 
 export function Section({ title, count, link, onLink, icon, children }: any) {
@@ -105,11 +105,32 @@ export function Chip({ text, on, onPress, icon }: any) {
   );
 }
 
-export function Empty({ text, icon = 'albums-outline', action }: any) {
+// Tela vazia: com "title" mostra a ilustracao grande; sem "title" fica compacta.
+export function Empty({ text, icon = 'albums-outline', action, title }: any) {
   const t = useT();
+  if (title) {
+    return (
+      <View style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 16 }}>
+        <View style={{ width: 200, height: 200, borderRadius: 44, backgroundColor: t.soft2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+          <View style={{ position: 'absolute', top: 26, left: 24, width: 84, height: 54, borderRadius: 16, backgroundColor: t.chip }} />
+          <View style={{ position: 'absolute', top: 40, left: 38, width: 48, height: 6, borderRadius: 3, backgroundColor: t.line }} />
+          <View style={{ position: 'absolute', top: 54, left: 38, width: 32, height: 6, borderRadius: 3, backgroundColor: t.line }} />
+          <View style={{ position: 'absolute', bottom: 20, right: 22, width: 70, height: 70, borderRadius: 35, backgroundColor: t.chip }} />
+          <View style={{ position: 'absolute', top: 34, right: 34, width: 12, height: 12, borderRadius: 6, backgroundColor: t.gold }} />
+          <View style={{ position: 'absolute', bottom: 34, left: 34, width: 8, height: 8, borderRadius: 4, backgroundColor: t.ac, opacity: 0.5 }} />
+          <View style={{ width: 98, height: 98, borderRadius: 30, backgroundColor: t.ac, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={icon} size={52} color={t.acx} />
+          </View>
+        </View>
+        <Text style={{ color: t.ink, fontSize: 22, fontWeight: '800', marginTop: 18, textAlign: 'center' }}>{title}</Text>
+        {!!text && <Text style={{ color: t.mut, textAlign: 'center', marginTop: 6, maxWidth: 360 }}>{text}</Text>}
+        {action}
+      </View>
+    );
+  }
   return (
-    <View style={{ borderWidth: 2, borderStyle: 'dashed', borderColor: t.line, borderRadius: 18, padding: 28, alignItems: 'center' }}>
-      <Icon name={icon} size={34} color={t.mut} />
+    <View style={{ backgroundColor: t.soft2, borderRadius: 20, padding: 24, alignItems: 'center' }}>
+      <Icon name={icon} size={32} color={t.mut} />
       <Text style={{ color: t.mut, textAlign: 'center', marginTop: 8 }}>{text}</Text>
       {action}
     </View>
@@ -167,6 +188,69 @@ export function StickyBar({ children }: any) {
   );
 }
 
+/* ---------- Novos componentes de estrutura ---------- */
+export function SegTabs({ items, value, onChange }: { items: [string, string][]; value: string; onChange: (v: string) => void }) {
+  const t = useT();
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: t.chip, borderRadius: 30, padding: 4, alignSelf: 'stretch', maxWidth: 560 }}>
+      {items.map(([k, l]) => {
+        const on = value === k;
+        return (
+          <Pressable key={k} onPress={() => onChange(k)} accessibilityRole="tab" accessibilityState={{ selected: on }}
+            style={{ flex: 1, minHeight: 46, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.ac : 'transparent' }}>
+            <Text style={{ color: on ? t.acx : t.ink, fontWeight: '800' }}>{l}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function IconTile({ name, size = 48, color, bg }: any) {
+  const t = useT();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: bg || t.soft2, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name={name} size={size * 0.5} color={color || t.ac} />
+    </View>
+  );
+}
+
+export function ListGroup({ children }: any) {
+  const t = useT();
+  return <View style={{ backgroundColor: t.card, borderColor: t.line, borderWidth: 1, borderRadius: 26, padding: 6, marginBottom: 14 }}>{children}</View>;
+}
+
+export function ListRow({ icon, title, sub, right, onPress, danger }: any) {
+  const t = useT();
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={title}
+      style={({ pressed }: any) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 66, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 20, backgroundColor: pressed ? t.chip : 'transparent' })}>
+      <IconTile name={icon} bg={danger ? '#FDECEA' : undefined} color={danger ? t.err : undefined} />
+      <View style={{ flex: 1, marginLeft: 14 }}>
+        <Text style={{ color: danger ? t.err : t.ink, fontWeight: '700', fontSize: 16 }}>{title}</Text>
+        {!!sub && <Text style={{ color: t.mut, fontSize: 13 }}>{sub}</Text>}
+      </View>
+      {right}
+      {!!onPress && <Ionicons name="chevron-forward" size={18} color={t.mut} style={{ marginLeft: 6 }} />}
+    </Pressable>
+  );
+}
+
+// Botao flutuante com rotulo (ex.: "+ Escala").
+export function Fab({ label, icon = 'add', onPress }: any) {
+  const t = useT();
+  const { width } = useWindowDimensions();
+  const kb = useKeyboardOpen();
+  if (kb) return null;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label ? 'Criar ' + label : 'Criar'}
+      style={[{ position: 'absolute', right: 16, bottom: width >= 1000 ? 24 : 96, flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 22, borderRadius: 28, backgroundColor: t.ac }, (Platform.OS === 'web' ? { boxShadow: '0 6px 18px rgba(20,30,90,.35)' } : { elevation: 6 }) as any]}>
+      <Ionicons name={icon} size={26} color={t.acx} />
+      {!!label && <Text style={{ color: t.acx, fontWeight: '800', fontSize: 16, marginLeft: 8 }}>{label}</Text>}
+    </Pressable>
+  );
+}
+
 // Celular: sobe de baixo (bottom sheet) e fecha arrastando a alca. Computador: janela centralizada.
 export function Sheet({ visible, title, onClose, children }: any) {
   const t = useT();
@@ -203,7 +287,7 @@ export function Sheet({ visible, title, onClose, children }: any) {
     <Modal visible={visible} transparent animationType={mobile ? 'slide' : 'fade'} onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(10,14,40,.55)', justifyContent: mobile ? 'flex-end' : 'center', alignItems: 'center', padding: mobile ? 0 : 16, paddingBottom: (mobile ? 0 : 16) + inset }}>
         <Animated.View style={{ width: '100%', maxWidth: mobile ? undefined : 560, maxHeight: mobile ? '94%' : '92%', transform: [{ translateY: dy }] } as any}>
-          <Pressable onPress={() => {}} style={{ flexShrink: 1, backgroundColor: t.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: mobile ? 0 : 24, borderBottomRightRadius: mobile ? 0 : 24, paddingHorizontal: 18, paddingTop: mobile ? 0 : 18, paddingBottom: mobile ? bottomPad : 18 } as any}>
+          <Pressable onPress={() => {}} style={{ flexShrink: 1, backgroundColor: t.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: mobile ? 0 : 28, borderBottomRightRadius: mobile ? 0 : 28, paddingHorizontal: 18, paddingTop: mobile ? 0 : 18, paddingBottom: mobile ? bottomPad : 18 } as any}>
             {mobile && (
               <View {...pan.panHandlers} accessibilityLabel="Arraste para baixo para fechar" style={{ alignItems: 'center', paddingVertical: 10 }}>
                 <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: t.line }} />

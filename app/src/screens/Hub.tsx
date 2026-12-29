@@ -524,7 +524,7 @@ export function GlobalLayer({ c }: any) {
 
   return (
     <>
-      {!!c.ministry && (
+      {!!c.ministry && !c.hideFab && (
         <Pressable onPress={() => setMenu(true)} accessibilityLabel="Criar" style={[{ display: kb ? 'none' : 'flex', position: 'absolute', right: 16, bottom: wide ? 24 : 96, width: 56, height: 56, borderRadius: 28, backgroundColor: t.ac, alignItems: 'center', justifyContent: 'center' }, (Platform.OS === 'web' ? { boxShadow: '0 4px 14px rgba(0,0,0,.28)' } : { elevation: 6 }) as any]}>
           <Icon name="add" size={30} color={t.acx} />
         </Pressable>
